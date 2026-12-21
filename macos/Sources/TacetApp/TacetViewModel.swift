@@ -3,6 +3,13 @@ import Foundation
 import Network
 import Observation
 
+enum PanelTab: String, CaseIterable, Identifiable, Sendable {
+    case overview = "状态"
+    case timeline = "时间线"
+    case policy = "策略"
+    var id: String { rawValue }
+}
+
 @MainActor
 @Observable
 final class TacetViewModel {
@@ -14,6 +21,7 @@ final class TacetViewModel {
     var errorMessage: String?
     var isBusy: Bool = false
     var toastMessage: String?
+    var activeTab: PanelTab = .overview
 
     private let client = IpcClient()
     private var pollTask: Task<Void, Never>?
@@ -23,6 +31,8 @@ final class TacetViewModel {
     private var wakeObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
     private var lastDeliveredNotifSeq: UInt64 = 0
+    private var isPanelVisible: Bool = false
+    private var tickCount: Int = 0
     var onStatusChange: ((GuardStatus) -> Void)?
 
     var currentGuardStatus: GuardStatus {
@@ -32,6 +42,24 @@ final class TacetViewModel {
     init() {
         startLifecycleHooks()
         startPolling()
+    }
+
+    func setPanelVisible(_ visible: Bool) {
+        isPanelVisible = visible
+        if visible {
+            Task {
+                await refreshStatusOnly()
+                await refreshForTab(activeTab)
+            }
+        }
+    }
+
+    func selectTab(_ tab: PanelTab) {
+        guard activeTab != tab else { return }
+        activeTab = tab
+        Task {
+            await refreshForTab(tab)
+        }
     }
 
     private func startLifecycleHooks() {
@@ -74,64 +102,103 @@ final class TacetViewModel {
             guard let self else { return }
             var attemptedAutostart = false
             while !Task.isCancelled {
-                let ok = await self.refreshAll()
+                let ok = await self.refreshStatusOnly()
                 if !ok && !attemptedAutostart {
                     attemptedAutostart = true
                     DaemonLauncher.startBundledDaemonIfNeeded()
                     try? await Task.sleep(for: .milliseconds(900))
                     continue
                 }
-                try? await Task.sleep(for: .seconds(2))
+                self.tickCount &+= 1
+                // Only run heavier secondary IPC queries (like lsof / SQLite) when panel is open,
+                // and throttle them so UI clicks remain 100% instant.
+                if ok && self.isPanelVisible && self.tickCount % 3 == 0 {
+                    await self.refreshForTab(self.activeTab)
+                }
+                let sleepSecs: Int = self.isPanelVisible ? 2 : 3
+                try? await Task.sleep(for: .seconds(sleepSecs))
             }
         }
     }
 
+    /// Ultra-lightweight pure-memory status poll (microseconds on daemon side, zero lsof).
     @discardableResult
-    func refreshAll() async -> Bool {
+    func refreshStatusOnly() async -> Bool {
         let ipc = client
-        let result = await Task.detached(priority: .utility) { () -> Result<
-            (DaemonStatusSnapshot, [AppConnectionReport], [GuardEvent], [EgressSnapshot], PolicyConfig?),
-            Error
-        > in
+        let result = await Task.detached(priority: .utility) { () -> Result<DaemonStatusSnapshot, Error> in
             do {
-                let st = try ipc.fetchStatus()
-                let apps = (try? ipc.fetchApps()) ?? []
-                let evs = (try? ipc.fetchEvents(limit: 20)) ?? []
-                let hist = (try? ipc.fetchHistory(limit: 20)) ?? []
-                let pol = try? ipc.fetchPolicy()
-                return .success((st, apps, evs, hist, pol))
+                return .success(try ipc.fetchStatus())
             } catch {
                 return .failure(error)
             }
         }.value
 
         switch result {
-        case let .success((st, apps, evs, hist, pol)):
-            let prevStatus = self.status?.status
-            self.status = st
-            self.apps = apps
-            self.events = evs
-            self.history = hist
-            if self.policy == nil, let pol {
-                self.policy = pol
-            }
-            self.errorMessage = nil
-            if prevStatus != st.status {
-                self.onStatusChange?(st.status)
-            }
-            if let notif = st.latestNotification, notif.seq > self.lastDeliveredNotifSeq {
-                self.lastDeliveredNotifSeq = notif.seq
-                NotificationManager.shared.post(
-                    title: notif.payload.title,
-                    body: notif.payload.body,
-                    priority: notif.payload.priority,
-                    identifier: "tacet-\(notif.seq)"
-                )
-            }
+        case let .success(st):
+            applyStatus(st)
             return true
         case let .failure(err):
-            self.errorMessage = err.localizedDescription
+            if self.errorMessage != err.localizedDescription {
+                self.errorMessage = err.localizedDescription
+            }
             return false
+        }
+    }
+
+    /// Refreshes only the secondary data needed by the currently selected tab.
+    func refreshForTab(_ tab: PanelTab) async {
+        let ipc = client
+        switch tab {
+        case .overview:
+            let fetched = await Task.detached(priority: .utility) {
+                try? ipc.fetchApps()
+            }.value
+            if let fetched, self.apps != fetched {
+                self.apps = fetched
+            }
+        case .timeline:
+            let fetched = await Task.detached(priority: .utility) {
+                let evs = try? ipc.fetchEvents(limit: 20)
+                let hist = try? ipc.fetchHistory(limit: 20)
+                return (evs, hist)
+            }.value
+            if let evs = fetched.0, self.events != evs {
+                self.events = evs
+            }
+            if let hist = fetched.1, self.history != hist {
+                self.history = hist
+            }
+        case .policy:
+            if self.policy == nil {
+                let pol = await Task.detached(priority: .utility) {
+                    try? ipc.fetchPolicy()
+                }.value
+                if let pol, self.policy != pol {
+                    self.policy = pol
+                }
+            }
+        }
+    }
+
+    private func applyStatus(_ st: DaemonStatusSnapshot) {
+        let prevStatus = self.status?.status
+        if self.status != st {
+            self.status = st
+        }
+        if self.errorMessage != nil {
+            self.errorMessage = nil
+        }
+        if prevStatus != st.status {
+            self.onStatusChange?(st.status)
+        }
+        if let notif = st.latestNotification, notif.seq > self.lastDeliveredNotifSeq {
+            self.lastDeliveredNotifSeq = notif.seq
+            NotificationManager.shared.post(
+                title: notif.payload.title,
+                body: notif.payload.body,
+                priority: notif.payload.priority,
+                identifier: "tacet-\(notif.seq)"
+            )
         }
     }
 
@@ -146,13 +213,11 @@ final class TacetViewModel {
                 self.isBusy = false
                 switch res {
                 case let .success(st):
-                    self.status = st
-                    self.errorMessage = nil
+                    self.applyStatus(st)
                 case let .failure(e):
                     self.errorMessage = e.localizedDescription
                 }
             }
-            await refreshAll()
         }
     }
 
@@ -168,13 +233,12 @@ final class TacetViewModel {
                 self.isBusy = false
                 switch res {
                 case let .success(st):
-                    self.status = st
+                    self.applyStatus(st)
                     self.showToast(next ? "已开启保护" : "已暂停保护")
                 case let .failure(e):
                     self.errorMessage = e.localizedDescription
                 }
             }
-            await refreshAll()
         }
     }
 
@@ -183,23 +247,29 @@ final class TacetViewModel {
         let ipc = client
         isBusy = true
         Task {
-            let res = await Task.detached {
-                if isLocked {
-                    try ipc.unlockIp()
-                } else {
-                    try ipc.lockCurrentIp()
+            let res = await Task.detached { () -> Result<DaemonStatusSnapshot, Error> in
+                do {
+                    if isLocked {
+                        try ipc.unlockIp()
+                    } else {
+                        try ipc.lockCurrentIp()
+                    }
+                    return .success(try ipc.fetchStatus())
+                } catch {
+                    return .failure(error)
                 }
-            }.result
+            }.value
             await MainActor.run {
                 self.isBusy = false
                 switch res {
-                case .success:
+                case let .success(st):
+                    self.applyStatus(st)
+                    self.policy = nil
                     self.showToast(isLocked ? "已解除 IP 锁定" : "已锁定当前出口 IP")
                 case let .failure(e):
                     self.errorMessage = e.localizedDescription
                 }
             }
-            await refreshAll()
         }
     }
 
@@ -213,11 +283,10 @@ final class TacetViewModel {
             await MainActor.run {
                 self.isBusy = false
                 if case let .success(st) = res {
-                    self.status = st
+                    self.applyStatus(st)
                     self.showToast("已解除网络阻断")
                 }
             }
-            await refreshAll()
         }
     }
 
@@ -232,14 +301,13 @@ final class TacetViewModel {
                 self.isBusy = false
                 switch res {
                 case let .success(st):
-                    self.status = st
+                    self.applyStatus(st)
                     self.policy = updated
                     self.showToast("策略已保存并触发重检")
                 case let .failure(e):
                     self.errorMessage = e.localizedDescription
                 }
             }
-            await refreshAll()
         }
     }
 
@@ -254,7 +322,7 @@ final class TacetViewModel {
     private func showToast(_ msg: String) {
         toastMessage = msg
         Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(2.2))
             if self.toastMessage == msg {
                 self.toastMessage = nil
             }

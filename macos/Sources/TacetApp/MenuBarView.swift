@@ -1,16 +1,8 @@
 import AppKit
 import SwiftUI
 
-enum PanelTab: String, CaseIterable, Identifiable {
-    case overview = "状态"
-    case timeline = "时间线"
-    case policy = "策略"
-    var id: String { rawValue }
-}
-
 struct MenuBarView: View {
     @Bindable var vm: TacetViewModel
-    @State private var tab: PanelTab = .overview
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +12,7 @@ struct MenuBarView: View {
                 .padding(.bottom, 10)
 
             Group {
-                switch tab {
+                switch vm.activeTab {
                 case .overview:
                     OverviewTab(vm: vm)
                 case .timeline:
@@ -29,7 +21,7 @@ struct MenuBarView: View {
                     PolicyTab(vm: vm)
                 }
             }
-            .frame(maxHeight: 430)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Rectangle()
                 .fill(TacetTheme.border)
@@ -37,7 +29,7 @@ struct MenuBarView: View {
 
             footerSection
         }
-        .frame(width: 388)
+        .frame(width: 388, height: 576)
         .background(TacetTheme.canvas)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
@@ -127,15 +119,15 @@ struct MenuBarView: View {
     private var tabStrip: some View {
         HStack(spacing: 3) {
             ForEach(PanelTab.allCases) { item in
-                let selected = tab == item
+                let selected = vm.activeTab == item
                 Button {
-                    tab = item
+                    vm.selectTab(item)
                 } label: {
                     Text(item.rawValue)
                         .font(.system(size: 12, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? TacetTheme.inkPrimary : TacetTheme.inkSecondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 5.5)
+                        .padding(.vertical, 6)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 6.5, style: .continuous)
@@ -146,6 +138,7 @@ struct MenuBarView: View {
                                     )
                             }
                         }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -641,6 +634,10 @@ private struct PolicyTab: View {
             .padding(.horizontal, 15)
             .padding(.bottom, 12)
             .onAppear {
+                syncFromPolicy()
+            }
+            .onChange(of: vm.policy) { _, _ in
+                loaded = false
                 syncFromPolicy()
             }
         }

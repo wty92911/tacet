@@ -52,17 +52,40 @@ enum Commands {
     Recheck {
         #[arg(long, default_value = "manual")]
         trigger: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print active policy configuration (from running daemon or config.toml).
+    Policy {
+        #[arg(long)]
+        json: bool,
     },
     /// Lock egress to the current verified exit IP (or an explicit IP).
-    Lock { ip: Option<IpAddr> },
+    Lock {
+        ip: Option<IpAddr>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Clear the locked exit IP.
-    Unlock,
+    Unlock {
+        #[arg(long)]
+        json: bool,
+    },
     /// Enable Claude network protection.
-    Enable,
+    Enable {
+        #[arg(long)]
+        json: bool,
+    },
     /// Pause Claude network protection (allows traffic through).
-    Disable,
+    Disable {
+        #[arg(long)]
+        json: bool,
+    },
     /// Manually release a block when `auto_recover = false`.
-    Recover,
+    Recover {
+        #[arg(long)]
+        json: bool,
+    },
     /// Show per-application actual outbound paths (Claude Code, Desktop, Magpie, Browser).
     Apps {
         #[arg(long)]
@@ -237,32 +260,69 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
             })
         }
 
-        Commands::Recheck { trigger } => {
+        Commands::Recheck { trigger, json } => {
             let resp =
                 send_request(&paths.socket_file, &IpcRequest::TriggerRecheck { trigger }).await?;
             match resp {
                 IpcResponse::Status(s) => {
-                    print_status(&s);
-                    Ok(ExitCode::SUCCESS)
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        print_status(&s);
+                    }
+                    Ok(if s.status.is_passing() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::from(75)
+                    })
                 }
                 IpcResponse::Error { message } => Err(message),
                 _ => Err("unexpected IPC response".into()),
             }
         }
 
-        Commands::Lock { ip } => {
+        Commands::Policy { json } => {
+            let cfg = match send_request(&paths.socket_file, &IpcRequest::GetPolicy).await {
+                Ok(IpcResponse::Policy(p)) => *p,
+                _ => paths.load_or_create_config()?,
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("{}", cfg.to_toml_string().map_err(|e| e.to_string())?);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+
+        Commands::Lock { ip, json } => {
             let req = match ip {
                 Some(addr) => IpcRequest::LockIp { ip: addr },
                 None => IpcRequest::LockCurrentIp,
             };
             match send_request(&paths.socket_file, &req).await {
                 Ok(IpcResponse::Ok { message }) => {
-                    println!("{message}");
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "message": message,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("{message}");
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
                 Ok(IpcResponse::Error { message }) => Err(message),
                 Err(_) => {
-                    // Offline config update if explicit IP was given.
                     let Some(addr) = ip else {
                         return Err(
                             "daemon not running; pass an explicit IP or start `tacet daemon`"
@@ -272,37 +332,82 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
                     let mut cfg = paths.load_or_create_config()?;
                     cfg.locked_ip = Some(addr);
                     paths.save_config(&cfg)?;
-                    println!(
+                    let msg = format!(
                         "Locked egress IP to {addr} in {}",
                         paths.config_file.display()
                     );
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "locked_ip": addr.to_string(),
+                                "message": msg,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("{msg}");
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
                 _ => Err("unexpected IPC response".into()),
             }
         }
 
-        Commands::Unlock => match send_request(&paths.socket_file, &IpcRequest::UnlockIp).await {
-            Ok(IpcResponse::Ok { message }) => {
-                println!("{message}");
-                Ok(ExitCode::SUCCESS)
+        Commands::Unlock { json } => {
+            match send_request(&paths.socket_file, &IpcRequest::UnlockIp).await {
+                Ok(IpcResponse::Ok { message }) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "message": message,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("{message}");
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                Ok(IpcResponse::Error { message }) => Err(message),
+                Err(_) => {
+                    let mut cfg = paths.load_or_create_config()?;
+                    cfg.locked_ip = None;
+                    paths.save_config(&cfg)?;
+                    let msg = format!("Unlocked egress IP in {}", paths.config_file.display());
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "message": msg,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("{msg}");
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                _ => Err("unexpected IPC response".into()),
             }
-            Ok(IpcResponse::Error { message }) => Err(message),
-            Err(_) => {
-                let mut cfg = paths.load_or_create_config()?;
-                cfg.locked_ip = None;
-                paths.save_config(&cfg)?;
-                println!("Unlocked egress IP in {}", paths.config_file.display());
-                Ok(ExitCode::SUCCESS)
-            }
-            _ => Err("unexpected IPC response".into()),
-        },
+        }
 
-        Commands::Enable | Commands::Disable => {
-            let enabled = matches!(cmd, Commands::Enable);
+        Commands::Enable { json } | Commands::Disable { json } => {
+            let enabled = matches!(cmd, Commands::Enable { .. });
             match send_request(&paths.socket_file, &IpcRequest::SetProtection { enabled }).await {
                 Ok(IpcResponse::Status(s)) => {
-                    print_status(&s);
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        print_status(&s);
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
                 Ok(IpcResponse::Error { message }) => Err(message),
@@ -310,22 +415,42 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
                     let mut cfg = paths.load_or_create_config()?;
                     cfg.protection_enabled = enabled;
                     paths.save_config(&cfg)?;
-                    println!(
+                    let msg = format!(
                         "Protection {} in {}",
                         if enabled { "enabled" } else { "disabled" },
                         paths.config_file.display()
                     );
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "protection_enabled": enabled,
+                                "message": msg,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("{msg}");
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
                 _ => Err("unexpected IPC response".into()),
             }
         }
 
-        Commands::Recover => {
+        Commands::Recover { json } => {
             let resp = send_request(&paths.socket_file, &IpcRequest::ManualRecover).await?;
             match resp {
                 IpcResponse::Status(s) => {
-                    print_status(&s);
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        print_status(&s);
+                    }
                     Ok(ExitCode::SUCCESS)
                 }
                 IpcResponse::Error { message } => Err(message),

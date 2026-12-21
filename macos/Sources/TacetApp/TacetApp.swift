@@ -59,14 +59,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setupPanel() {
         let hosting = NSHostingController(rootView: MenuBarView(vm: viewModel))
-        let fitting = hosting.view.fittingSize
-        let size = NSSize(width: 388, height: max(480, min(fitting.height, 560)))
+        let size = NSSize(width: 388, height: 576)
 
         let p = MenuBarPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: false
         )
         p.isFloatingPanel = true
         p.level = .statusBar
@@ -106,12 +105,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        // Size cleanly to fit current content without jitter.
-        if let contentView = panel.contentViewController?.view {
-            let h = max(460, min(contentView.fittingSize.height, 560))
-            panel.setContentSize(NSSize(width: 388, height: h))
-        }
-
         let buttonFrame = buttonWin.convertToScreen(button.convert(button.bounds, to: nil))
         let panelSize = panel.frame.size
         let screen = buttonWin.screen ?? NSScreen.main
@@ -125,11 +118,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 
+        viewModel.setPanelVisible(true)
         installOutsideClickMonitor()
     }
 
     func hidePanel() {
         panel?.orderOut(nil)
+        viewModel.setPanelVisible(false)
         removeOutsideClickMonitor()
     }
 

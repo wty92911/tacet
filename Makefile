@@ -7,13 +7,14 @@ APP_NAME     := Tacet.app
 DIST         := dist
 APP          := $(DIST)/$(APP_NAME)
 INSTALL_APP  := /Applications/$(APP_NAME)
+CLI_BIN_DIR  := $(HOME)/.local/bin
 RUST_BIN     := $(CURDIR)/target/release/tacet
 MACOS_MIN    := 14.0
 SIGN_ID      ?= -
 
 export MACOSX_DEPLOYMENT_TARGET := $(MACOS_MIN)
 
-.PHONY: all fmt fmt-check lint test cantus-check build-cli build-macos verify-macos install-macos uninstall-macos clean
+.PHONY: all fmt fmt-check lint test cantus-check build-cli install-cli build-macos verify-macos install-macos uninstall-macos clean
 
 all: lint test cantus-check build-macos
 
@@ -55,11 +56,16 @@ verify-macos:
 	@file "$(APP)/Contents/MacOS/tacet"
 	@echo "OK: $(APP) is a valid signed macOS menu bar bundle"
 
-install-macos: build-macos
+install-cli: build-cli
+	mkdir -p "$(CLI_BIN_DIR)"
+	cp "$(RUST_BIN)" "$(CLI_BIN_DIR)/tacet"
+	@echo "Installed CLI: $(CLI_BIN_DIR)/tacet"
+
+install-macos: build-macos install-cli
 	-pkill -x TacetApp
 	rm -rf "$(INSTALL_APP)"
 	cp -R "$(APP)" "$(INSTALL_APP)"
-	@echo "Installed $(INSTALL_APP). Launch with: open $(INSTALL_APP)"
+	@echo "Installed $(INSTALL_APP) and $(CLI_BIN_DIR)/tacet. Launch with: open $(INSTALL_APP)"
 
 uninstall-macos:
 	-pkill -x TacetApp

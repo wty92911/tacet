@@ -28,7 +28,7 @@ enum GuardStatus: String, Codable, Sendable {
     }
 }
 
-struct TransportMode: Codable, Sendable {
+struct TransportMode: Codable, Sendable, Equatable {
     let kind: String
     let tunIface: String?
     let proxyAddr: String?
@@ -59,14 +59,14 @@ struct TransportMode: Codable, Sendable {
     }
 }
 
-struct Ipv6Egress: Codable, Sendable {
+struct Ipv6Egress: Codable, Sendable, Equatable {
     let ip: String
     let country: String?
     let asn: String?
     let isp: String?
 }
 
-struct EgressSnapshot: Codable, Sendable, Identifiable {
+struct EgressSnapshot: Codable, Sendable, Identifiable, Equatable {
     var id: String { "\(checkedAt)-\(exitIp)" }
     let checkedAt: String
     let exitIp: String
@@ -103,7 +103,7 @@ struct EgressSnapshot: Codable, Sendable, Identifiable {
     }
 }
 
-struct NotificationPayload: Codable, Sendable {
+struct NotificationPayload: Codable, Sendable, Equatable {
     let dedupKey: String
     let priority: String
     let title: String
@@ -115,12 +115,12 @@ struct NotificationPayload: Codable, Sendable {
     }
 }
 
-struct NotificationRecord: Codable, Sendable {
+struct NotificationRecord: Codable, Sendable, Equatable {
     let seq: UInt64
     let payload: NotificationPayload
 }
 
-struct DaemonStatusSnapshot: Codable, Sendable {
+struct DaemonStatusSnapshot: Codable, Sendable, Equatable {
     let status: GuardStatus
     let blockReasonText: String?
     let currentEgress: EgressSnapshot?
@@ -152,7 +152,7 @@ struct DaemonStatusSnapshot: Codable, Sendable {
     }
 }
 
-struct AppConnectionReport: Codable, Sendable, Identifiable {
+struct AppConnectionReport: Codable, Sendable, Identifiable, Equatable {
     var id: String { appName }
     let appName: String
     let pids: [UInt32]
@@ -184,7 +184,7 @@ struct AppConnectionReport: Codable, Sendable, Identifiable {
     }
 }
 
-struct GuardEvent: Codable, Sendable, Identifiable {
+struct GuardEvent: Codable, Sendable, Identifiable, Equatable {
     let id: Int64
     let timestamp: String
     let kind: String
@@ -199,7 +199,7 @@ struct GuardEvent: Codable, Sendable, Identifiable {
     }
 }
 
-struct AppRule: Codable, Sendable, Identifiable {
+struct AppRule: Codable, Sendable, Identifiable, Equatable {
     var id: String { name }
     var name: String
     var processPatterns: [String]
@@ -213,7 +213,7 @@ struct AppRule: Codable, Sendable, Identifiable {
     }
 }
 
-struct ProxyConfig: Codable, Sendable {
+struct ProxyConfig: Codable, Sendable, Equatable {
     var listenAddr: String
     var upstreamProxy: String?
     var nonProtectedAction: String
@@ -229,7 +229,7 @@ struct ProxyConfig: Codable, Sendable {
     }
 }
 
-struct PolicyConfig: Codable, Sendable {
+struct PolicyConfig: Codable, Sendable, Equatable {
     var protectionEnabled: Bool
     var allowedCountries: [String]
     var allowedIps: [String]
