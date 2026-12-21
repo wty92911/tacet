@@ -1,0 +1,10 @@
+/target/
+/dist/
+/macos/.build/
+/macos/.swiftpm/
+/.cantus/taste.db
+/.cantus/taste.db-*
+/.cantus/overview.html
+/.vendors/
+.DS_Store
+*.swp

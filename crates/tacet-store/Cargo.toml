@@ -1,0 +1,16 @@
+[package]
+name = "tacet-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SQLite WAL egress history and guard event timeline store for Tacet."
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tacet-core.workspace = true
+thiserror.workspace = true

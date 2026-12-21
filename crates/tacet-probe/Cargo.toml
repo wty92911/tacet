@@ -1,0 +1,20 @@
+[package]
+name = "tacet-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Proxy-agnostic macOS egress prober, GeoIP/ASN enricher, IPv6 consistency checker, route monitor, and per-app network path inspector for Tacet."
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+ipnet.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tacet-core.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "tacet-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Fail-closed local HTTP CONNECT and SOCKS5 Guard Proxy with zero-MITM forwarding and instant active-tunnel revocation for Tacet."
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+tacet-core.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

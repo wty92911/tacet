@@ -1,0 +1,162 @@
+# Tacet 工程真值清单（Cantus Schema v1）
+
+version = 1
+
+[project]
+name = "tacet"
+description = "Fail-closed macOS network egress guard for Claude (CLI, Desktop, Browser, Magpie) with pre-request Guard Proxy, optional PF kernel anchor, and native Swift 6 menu bar app."
+taste_file = ".cantus/taste.md"
+taste_db = ".cantus/taste.db"
+vendors_dir = ".vendors"
+watch_roots = ["crates/", "macos/Sources/"]
+max_doc_lines = 250
+max_code_block_lines = 40
+
+# ---------------------------------------------------------------------------
+# 一、主题词表（全仓唯一 Owner）
+# ---------------------------------------------------------------------------
+[[topic]]
+id = "tacet-architecture"
+aka = ["总体架构", "三层纵深防御", "Fail-Closed", "CLI 与 IPC 契约"]
+
+[[topic]]
+id = "tacet-policy-and-probe"
+aka = ["策略引擎", "状态机", "CIDR 与 IP 锁定", "出口探测", "IPv6 一致性", "路由事件"]
+
+[[topic]]
+id = "tacet-enforcement"
+aka = ["Guard Proxy", "活跃隧道掐断", "PF 内核锚点", "进程防护"]
+
+[[topic]]
+id = "tacet-menubar-and-store"
+aka = ["菜单栏应用", "macOS 通知", "休眠唤醒", "历史时间线", "SQLite 账本"]
+
+# ---------------------------------------------------------------------------
+# 二、父子活契约树与精确路径绑定
+# ---------------------------------------------------------------------------
+[[contract]]
+id = "TACET-00"
+path = "docs/00-tacet-architecture.md"
+owns = ["tacet-architecture"]
+paths = [
+  "cantus.toml",
+  "Cargo.toml",
+  "Makefile",
+  "crates/tacet-cli/",
+]
+summary = "Tacet 采用三层 Fail-Closed 防御（本地 Guard Proxy + 可选内核 PF 锚点 + 进程/启动门禁），统一由单二进制守护进程通过本机 Unix Socket JSON IPC 驱动 CLI、Hook 与菜单栏。"
+invariants = [
+  "核心安全原则是 Fail-Closed：启动、休眠唤醒、路由切换、探测失败或守护退出时，受保护目标绝不回退为物理网卡直连。",
+  "所有 Rust crate 禁止生产代码 unwrap/expect/panic，错误统一使用 thiserror 或结构化错误返回。",
+  "Guard Proxy 与 PF 锚点均不解密 HTTPS 流量，不读取或落盘任何账号凭证、Cookie 或请求正文。",
+  "Tacet 不依赖特定代理软件私有协议，同时兼容 TUN、系统代理、HTTP/SOCKS 代理与 Magpie 本机中转。",
+]
+
+[[contract]]
+id = "TACET-01"
+parent = "TACET-00"
+path = "docs/01-policy-and-probe.md"
+owns = ["tacet-policy-and-probe"]
+paths = [
+  "crates/tacet-core/",
+  "crates/tacet-probe/",
+]
+summary = "纯内存 Fail-Closed 策略引擎与代理无关的 Claude 真实出口探测（Claude-path 优先探测 + GeoIP/ASN 富化 + IPv4/IPv6 一致性 + 路由/逐应用路径观测 + AF_ROUTE 事件监听）。"
+invariants = [
+  "tacet-core 强制 `#![forbid(unsafe_code)]`，保持零网络、零子进程、零文件系统和零 SQLite 依赖。",
+  "出口监测必须以 Claude 真实路径（claude.ai/cdn-cgi/trace）为权威源并对该 IP 单独富化 ASN/运营商，防止分流规则导致的地区误判。",
+  "IP 变化、运营商变化、阻断与恢复通知必须经过去重窗口，避免持续异常期间重复弹窗。",
+]
+
+[[contract]]
+id = "TACET-02"
+parent = "TACET-00"
+depends_on = ["TACET-01"]
+path = "docs/02-guard-proxy-and-enforcement.md"
+owns = ["tacet-enforcement"]
+paths = [
+  "crates/tacet-proxy/",
+]
+summary = "请求发送前强制约束层：本地混合 HTTP CONNECT + SOCKS5 Fail-Closed Guard Proxy（含活跃隧道即时掐断）与独立内核 PF 锚点 com.tacet.guard。"
+invariants = [
+  "Guard Proxy 仅在 GateState 为 Allowed 且新鲜度未过期时转发受保护域名，其余状态立即拒绝且不发送任何上游握手包。",
+  "状态切入 Blocked 或 Checking 时，ActiveTunnelRegistry 必须在毫秒级主动断开所有存量受保护长连接隧道。",
+  "PF 仅管理独立锚点 com.tacet.guard，永不修改 /etc/pf.conf，并支持离线一键清除零残留。",
+]
+
+[[contract]]
+id = "TACET-03"
+parent = "TACET-00"
+depends_on = ["TACET-01"]
+path = "docs/03-macos-menubar-and-observability.md"
+owns = ["tacet-menubar-and-store"]
+paths = [
+  "crates/tacet-store/",
+  "macos/Sources/",
+]
+summary = "SQLite WAL 出口历史与异常事件账本，以及原生 Swift 6 macOS 菜单栏应用 Tacet.app（五态图标、出口与逐应用面板、休眠唤醒/网络切换即时锁定、原生通知中心推送）。"
+invariants = [
+  "tacet-store 独占 rusqlite（WAL 模式），记录出口变化历史与阻断/恢复时间线，不存储敏感请求载荷。",
+  "Tacet.app 监听 NSWorkspace 休眠/唤醒与 NWPathMonitor 路径变化，触发后第一时间通知守护进程进入 Checking（Fail-Closed）重检。",
+]
+
+# ---------------------------------------------------------------------------
+# 三、模块依赖拓扑（严格单向无环）
+# ---------------------------------------------------------------------------
+[[module]]
+name = "tacet-core"
+path = "crates/tacet-core/"
+role = "domain"
+allow_deps = []
+
+[[module]]
+name = "tacet-store"
+path = "crates/tacet-store/"
+role = "storage"
+allow_deps = ["tacet-core"]
+
+[[module]]
+name = "tacet-probe"
+path = "crates/tacet-probe/"
+role = "adapter"
+allow_deps = ["tacet-core"]
+
+[[module]]
+name = "tacet-proxy"
+path = "crates/tacet-proxy/"
+role = "adapter"
+allow_deps = ["tacet-core"]
+
+[[module]]
+name = "tacet-cli"
+path = "crates/tacet-cli/"
+role = "app"
+allow_deps = ["tacet-core", "tacet-store", "tacet-probe", "tacet-proxy"]
+
+# ---------------------------------------------------------------------------
+# 四、符号与包级导入隔离门禁
+# ---------------------------------------------------------------------------
+[[import_rule]]
+name = "sqlite-only-in-store"
+symbols = ["rusqlite"]
+allowed_paths = ["crates/tacet-store/"]
+reason = "SQLite 驱动仅允许出现在 tacet-store，禁止领域核或代理/探测适配器直接耦合存储引擎。"
+
+[[import_rule]]
+name = "no-network-or-async-runtime-in-core"
+symbols = ["reqwest", "tokio", "hyper"]
+allowed_paths = ["crates/tacet-probe/", "crates/tacet-proxy/", "crates/tacet-cli/"]
+reason = "tacet-core 必须保持纯同步、纯内存、零 IO 副作用，确保策略评估与 PF 规则生成 100% 确定性可测。"
+
+# ---------------------------------------------------------------------------
+# 五、机器可跑验收判据
+# ---------------------------------------------------------------------------
+[[verifier]]
+id = "rust-gates"
+cmd = "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"
+required = true
+
+[[verifier]]
+id = "cantus-check"
+cmd = "/Users/terrytywang/Projects/cantus/target/debug/cantus check --strict"
+required = true
