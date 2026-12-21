@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         statusItem = item
 
-        popover.contentSize = NSSize(width: 390, height: 500)
+        popover.contentSize = NSSize(width: 396, height: 540)
         popover.behavior = .transient
         popover.animates = true
         popover.contentViewController = NSHostingController(rootView: MenuBarView(vm: viewModel))
@@ -64,29 +64,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusIcon(for status: GuardStatus, button: NSStatusBarButton) {
-        let dotColor: NSColor
-        switch status {
-        case .allowed:
-            dotColor = NSColor(red: 0.16, green: 0.80, blue: 0.45, alpha: 1.0)
-        case .allowedWithRisk:
-            dotColor = NSColor(red: 0.96, green: 0.76, blue: 0.16, alpha: 1.0)
-        case .blocked:
-            dotColor = NSColor(red: 0.95, green: 0.28, blue: 0.26, alpha: 1.0)
-        case .checking:
-            dotColor = NSColor.systemGray
-        case .disabled:
-            dotColor = NSColor.secondaryLabelColor
-        }
+        let dotColor = TacetTheme.nsColor(for: status)
 
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: false) { rect in
-            // Subtle outer ring
             let ringRect = rect.insetBy(dx: 3.5, dy: 3.5)
             let ring = NSBezierPath(ovalIn: ringRect)
-            dotColor.withAlphaComponent(0.25).setFill()
+            dotColor.withAlphaComponent(0.24).setFill()
             ring.fill()
 
-            // Crisp status core dot
             let coreRect = rect.insetBy(dx: 5.5, dy: 5.5)
             let core = NSBezierPath(ovalIn: coreRect)
             dotColor.setFill()
