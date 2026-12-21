@@ -16,8 +16,8 @@ struct MenuBarView: View {
         VStack(spacing: 0) {
             headerSection
             tabStrip
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 15)
+                .padding(.bottom, 10)
 
             Group {
                 switch tab {
@@ -37,24 +37,23 @@ struct MenuBarView: View {
 
             footerSection
         }
-        .frame(width: 396)
+        .frame(width: 388)
         .background(TacetTheme.canvas)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(TacetTheme.border, lineWidth: 1)
+        )
         .foregroundStyle(TacetTheme.inkPrimary)
         .tint(TacetTheme.accent)
     }
 
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
-                // Brand serif mark + soft halo status dot
-                ZStack {
-                    Circle()
-                        .fill(TacetTheme.color(for: vm.currentGuardStatus).opacity(0.18))
-                        .frame(width: 22, height: 22)
-                    Circle()
-                        .fill(TacetTheme.color(for: vm.currentGuardStatus))
-                        .frame(width: 9, height: 9)
-                }
+            HStack(alignment: .center, spacing: 9) {
+                Circle()
+                    .fill(TacetTheme.color(for: vm.currentGuardStatus))
+                    .frame(width: 8, height: 8)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Tacet")
@@ -80,9 +79,9 @@ struct MenuBarView: View {
             }
 
             if let reason = vm.status?.blockReasonText {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "shield.slash.fill")
-                        .font(.system(size: 12))
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "shield.slash")
+                        .font(.system(size: 11.5))
                         .foregroundStyle(TacetTheme.statusBlocked)
                         .padding(.top, 1)
                     Text(reason)
@@ -91,19 +90,19 @@ struct MenuBarView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.vertical, 7.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    TacetTheme.statusBlocked.opacity(0.10),
+                    TacetTheme.statusBlocked.opacity(0.07),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(TacetTheme.statusBlocked.opacity(0.25), lineWidth: 1)
+                        .strokeBorder(TacetTheme.statusBlocked.opacity(0.20), lineWidth: 0.8)
                 )
             } else if let err = vm.errorMessage {
                 HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 11))
                         .foregroundStyle(TacetTheme.statusRisk)
                     Text(err)
@@ -115,39 +114,36 @@ struct MenuBarView: View {
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    TacetTheme.statusRisk.opacity(0.10),
+                    TacetTheme.statusRisk.opacity(0.08),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 15)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
     }
 
     private var tabStrip: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(PanelTab.allCases) { item in
                 let selected = tab == item
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        tab = item
-                    }
+                    tab = item
                 } label: {
                     Text(item.rawValue)
                         .font(.system(size: 12, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? TacetTheme.inkPrimary : TacetTheme.inkSecondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 5.5)
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                                     .fill(TacetTheme.surface)
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                                             .strokeBorder(TacetTheme.border, lineWidth: 0.8)
                                     )
-                                    .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
                             }
                         }
                 }
@@ -157,7 +153,7 @@ struct MenuBarView: View {
         .padding(3)
         .background(
             TacetTheme.surfaceMuted,
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
         )
     }
 
@@ -165,9 +161,9 @@ struct MenuBarView: View {
         HStack(spacing: 10) {
             if let toast = vm.toastMessage {
                 HStack(spacing: 5) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(TacetTheme.statusAllowed)
+                    Circle()
+                        .fill(TacetTheme.statusAllowed)
+                        .frame(width: 5.5, height: 5.5)
                     Text(toast)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(TacetTheme.inkPrimary)
@@ -178,16 +174,16 @@ struct MenuBarView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "network")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 10))
                         Text(vm.status?.proxyListenAddr ?? "127.0.0.1:18443")
                             .font(.system(size: 11, design: .monospaced))
                         Image(systemName: "doc.on.doc")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 9))
                             .foregroundStyle(TacetTheme.inkTertiary)
                     }
                     .foregroundStyle(TacetTheme.inkSecondary)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3.5)
                     .background(TacetTheme.surfaceMuted, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -205,8 +201,8 @@ struct MenuBarView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 9)
         .background(TacetTheme.canvas)
     }
 }
@@ -218,14 +214,14 @@ private struct OverviewTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 if let st = vm.status, st.awaitingManualRecovery {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("出口已恢复合规")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(TacetTheme.statusAllowed)
-                            Text("当前为手动恢复模式，确认后即可解除阻断。")
+                            Text("当前为手动恢复模式，确认后解除阻断。")
                                 .font(.system(size: 11))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         }
@@ -233,26 +229,26 @@ private struct OverviewTab: View {
                         Button("解除阻断") {
                             vm.manualRecover()
                         }
-                        .buttonStyle(TerracottaButtonStyle())
+                        .buttonStyle(PrimaryEditorialButtonStyle())
                     }
-                    .padding(12)
+                    .padding(11)
                     .background(
-                        TacetTheme.statusAllowed.opacity(0.09),
+                        TacetTheme.statusAllowed.opacity(0.07),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(TacetTheme.statusAllowed.opacity(0.28), lineWidth: 1)
+                            .strokeBorder(TacetTheme.statusAllowed.opacity(0.22), lineWidth: 1)
                     )
                 }
 
                 // Hero Egress Card
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 11) {
                         HStack(alignment: .firstTextBaseline) {
                             Text("CLAUDE 真实出口")
                                 .font(TacetTheme.sectionTitleFont)
-                                .tracking(0.6)
+                                .tracking(0.5)
                                 .foregroundStyle(TacetTheme.inkTertiary)
                             Spacer()
                             if let egress = vm.status?.currentEgress {
@@ -275,7 +271,7 @@ private struct OverviewTab: View {
                                     NSPasteboard.general.setString(egress.exitIp, forType: .string)
                                 } label: {
                                     Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 11))
+                                        .font(.system(size: 10.5))
                                         .foregroundStyle(TacetTheme.inkTertiary)
                                 }
                                 .buttonStyle(.plain)
@@ -284,8 +280,8 @@ private struct OverviewTab: View {
                                 Spacer()
 
                                 Text(egress.colo.map { "\(egress.country) · \($0)" } ?? egress.country)
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(TacetTheme.inkPrimary)
+                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(TacetTheme.inkSecondary)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(TacetTheme.surfaceMuted, in: Capsule())
@@ -295,7 +291,7 @@ private struct OverviewTab: View {
                                 .fill(TacetTheme.border)
                                 .frame(height: 1)
 
-                            VStack(spacing: 7) {
+                            VStack(spacing: 6.5) {
                                 MetaRow(label: "地区", value: egress.locationLabel)
                                 MetaRow(
                                     label: "运营商",
@@ -335,7 +331,7 @@ private struct OverviewTab: View {
                                     .font(TacetTheme.bodyFont)
                                     .foregroundStyle(TacetTheme.inkSecondary)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 6)
                         }
                     }
                 }
@@ -347,18 +343,18 @@ private struct OverviewTab: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 10.5, weight: .medium))
                             Text("立即重检")
                         }
                     }
-                    .buttonStyle(TerracottaButtonStyle())
+                    .buttonStyle(PrimaryEditorialButtonStyle())
 
                     Button {
                         vm.toggleLockCurrentIp()
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: vm.status?.lockedIp == nil ? "lock" : "lock.open")
-                                .font(.system(size: 11))
+                                .font(.system(size: 10.5))
                             Text(vm.status?.lockedIp == nil ? "锁定 IP" : "解锁 IP")
                         }
                     }
@@ -389,10 +385,10 @@ private struct OverviewTab: View {
 
                 // Per-App Outbound Path Card
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         Text("受保护应用实时链路")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.6)
+                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         if vm.apps.isEmpty {
@@ -400,14 +396,14 @@ private struct OverviewTab: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         } else {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 7.5) {
                                 ForEach(vm.apps) { app in
                                     HStack(spacing: 8) {
                                         Circle()
                                             .fill(appDotColor(app))
-                                            .frame(width: 7, height: 7)
+                                            .frame(width: 6, height: 6)
                                         Text(app.appName)
-                                            .font(.system(size: 12.5, weight: .medium))
+                                            .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(TacetTheme.inkPrimary)
                                         if !app.pids.isEmpty {
                                             Text("\(app.pids.count)")
@@ -420,14 +416,14 @@ private struct OverviewTab: View {
                                         Spacer()
                                         if app.isFrozen {
                                             Text("已挂起")
-                                                .font(.system(size: 10.5, weight: .medium))
+                                                .font(.system(size: 10, weight: .medium))
                                                 .foregroundStyle(TacetTheme.statusRisk)
                                                 .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(TacetTheme.statusRisk.opacity(0.14), in: Capsule())
+                                                .padding(.vertical, 1.5)
+                                                .background(TacetTheme.statusRisk.opacity(0.10), in: Capsule())
                                         }
                                         Text(app.pathLabel)
-                                            .font(.system(size: 11, weight: .medium))
+                                            .font(.system(size: 11))
                                             .foregroundStyle(
                                                 app.isDirectLeak
                                                     ? TacetTheme.statusBlocked
@@ -440,15 +436,15 @@ private struct OverviewTab: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 15)
+            .padding(.bottom, 12)
         }
     }
 
     private func appDotColor(_ app: AppConnectionReport) -> Color {
         if app.isDirectLeak { return TacetTheme.statusBlocked }
         if app.isFrozen { return TacetTheme.statusRisk }
-        if app.pathKind == "idle" { return TacetTheme.inkTertiary.opacity(0.5) }
+        if app.pathKind == "idle" { return TacetTheme.inkTertiary.opacity(0.45) }
         return TacetTheme.statusAllowed
     }
 }
@@ -460,12 +456,12 @@ private struct TimelineTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         Text("异常与防护事件")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.6)
+                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         if vm.events.isEmpty {
@@ -473,15 +469,15 @@ private struct TimelineTab: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         } else {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 7) {
                                 ForEach(vm.events.prefix(12)) { ev in
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack(alignment: .firstTextBaseline) {
                                             Circle()
                                                 .fill(eventColor(ev.severity))
-                                                .frame(width: 6, height: 6)
+                                                .frame(width: 5.5, height: 5.5)
                                             Text(ev.title)
-                                                .font(.system(size: 12, weight: .semibold))
+                                                .font(.system(size: 12, weight: .medium))
                                                 .foregroundStyle(TacetTheme.inkPrimary)
                                             Spacer()
                                             Text(formatIso(ev.timestamp))
@@ -489,15 +485,15 @@ private struct TimelineTab: View {
                                                 .foregroundStyle(TacetTheme.inkTertiary)
                                         }
                                         Text(ev.detail)
-                                            .font(.system(size: 11.5))
+                                            .font(.system(size: 11))
                                             .foregroundStyle(TacetTheme.inkSecondary)
-                                            .padding(.leading, 12)
+                                            .padding(.leading, 11)
                                     }
-                                    .padding(9)
+                                    .padding(8.5)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
-                                        TacetTheme.surfaceMuted.opacity(0.7),
-                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        TacetTheme.surfaceMuted.opacity(0.65),
+                                        in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                     )
                                 }
                             }
@@ -506,10 +502,10 @@ private struct TimelineTab: View {
                 }
 
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         Text("出口 IP 历史记录")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.6)
+                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         if vm.history.isEmpty {
@@ -517,7 +513,7 @@ private struct TimelineTab: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         } else {
-                            VStack(spacing: 7) {
+                            VStack(spacing: 6.5) {
                                 ForEach(vm.history.prefix(10)) { item in
                                     HStack(spacing: 8) {
                                         Text(item.exitIp)
@@ -525,10 +521,10 @@ private struct TimelineTab: View {
                                             .monospacedDigit()
                                             .foregroundStyle(TacetTheme.inkPrimary)
                                         Text(item.country)
-                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                             .foregroundStyle(TacetTheme.inkSecondary)
                                             .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
+                                            .padding(.vertical, 1.5)
                                             .background(TacetTheme.surfaceMuted, in: Capsule())
                                         Spacer()
                                         Text(formatIso(item.checkedAt))
@@ -541,8 +537,8 @@ private struct TimelineTab: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 15)
+            .padding(.bottom, 12)
         }
     }
 
@@ -572,12 +568,12 @@ private struct PolicyTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         Text("出口白名单")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.6)
+                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         PolicyField(title: "允许的国家代码（逗号分隔）", placeholder: "US,JP,SG", text: $countriesText)
@@ -587,10 +583,10 @@ private struct PolicyTab: View {
                 }
 
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         Text("应用层兜底与秒断策略")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.6)
+                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         Toggle("禁止物理网卡直连（要求代理或 TUN）", isOn: $requireProxyOrTun)
@@ -640,10 +636,10 @@ private struct PolicyTab: View {
                     Text("保存策略并立即重检")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(TerracottaButtonStyle())
+                .buttonStyle(PrimaryEditorialButtonStyle())
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 15)
+            .padding(.bottom, 12)
             .onAppear {
                 syncFromPolicy()
             }
@@ -698,7 +694,7 @@ private struct MetaRow: View {
             Text(label)
                 .font(.system(size: 11.5))
                 .foregroundStyle(TacetTheme.inkTertiary)
-                .frame(width: 62, alignment: .leading)
+                .frame(width: 60, alignment: .leading)
             Text(value)
                 .font(.system(size: 12, weight: highlight != nil ? .medium : .regular))
                 .foregroundStyle(highlight ?? TacetTheme.inkPrimary)
@@ -715,22 +711,22 @@ private struct StatTile: View {
     var accent: Color? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2.5) {
             Text(title)
                 .font(.system(size: 10.5))
                 .foregroundStyle(TacetTheme.inkTertiary)
             Text(value)
-                .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                .font(.system(size: 15.5, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(accent ?? TacetTheme.inkPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8.5)
         .background(TacetTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(TacetTheme.border, lineWidth: 1)
         )
     }
@@ -753,10 +749,10 @@ private struct PolicyField: View {
                 .padding(.vertical, 6)
                 .background(
                     TacetTheme.surfaceMuted,
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                         .strokeBorder(TacetTheme.border, lineWidth: 1)
                 )
         }

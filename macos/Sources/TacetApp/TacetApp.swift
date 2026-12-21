@@ -12,18 +12,30 @@ struct TacetApp: App {
     }
 }
 
+/// Borderless, zero-animation floating panel anchored cleanly below the menu bar icon
+/// (modern macOS Control Center / Magpie style).
+private final class MenuBarPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        orderOut(nil)
+    }
+}
+
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
-    private let popover = NSPopover()
+    private var panel: MenuBarPanel?
     private let viewModel = TacetViewModel()
+    private var globalClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
         NotificationManager.shared.setup()
         NotificationManager.shared.onNotificationClicked = { [weak self] in
-            self?.showPopover()
+            self?.showPanel()
         }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -37,10 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         statusItem = item
 
-        popover.contentSize = NSSize(width: 396, height: 540)
-        popover.behavior = .transient
-        popover.animates = true
-        popover.contentViewController = NSHostingController(rootView: MenuBarView(vm: viewModel))
+        setupPanel()
 
         viewModel.onStatusChange = { [weak self] newStatus in
             guard let self, let button = self.statusItem?.button else { return }
@@ -48,37 +57,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func setupPanel() {
+        let hosting = NSHostingController(rootView: MenuBarView(vm: viewModel))
+        let fitting = hosting.view.fittingSize
+        let size = NSSize(width: 388, height: max(480, min(fitting.height, 560)))
+
+        let p = MenuBarPanel(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        p.isFloatingPanel = true
+        p.level = .statusBar
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.animationBehavior = .none
+        p.hidesOnDeactivate = false
+        p.contentViewController = hosting
+        p.delegate = self
+        panel = p
+    }
+
     @objc private func handleStatusBarClick(_ sender: Any?) {
         guard let event = NSApp.currentEvent else {
-            togglePopover(sender)
+            togglePanel()
             return
         }
         if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             showContextMenu()
         } else {
-            togglePopover(sender)
+            togglePanel()
         }
     }
 
-    private func togglePopover(_ sender: Any?) {
-        if popover.isShown {
-            popover.performClose(sender)
+    private func togglePanel() {
+        if let panel, panel.isVisible {
+            hidePanel()
         } else {
-            showPopover()
+            showPanel()
         }
     }
 
-    func showPopover() {
-        guard let button = statusItem?.button else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        if !popover.isShown {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    func showPanel() {
+        guard let panel, let button = statusItem?.button, let buttonWin = button.window else {
+            return
         }
-        popover.contentViewController?.view.window?.makeKey()
+
+        // Size cleanly to fit current content without jitter.
+        if let contentView = panel.contentViewController?.view {
+            let h = max(460, min(contentView.fittingSize.height, 560))
+            panel.setContentSize(NSSize(width: 388, height: h))
+        }
+
+        let buttonFrame = buttonWin.convertToScreen(button.convert(button.bounds, to: nil))
+        let panelSize = panel.frame.size
+        let screen = buttonWin.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        var x = buttonFrame.midX - panelSize.width / 2.0
+        x = max(visible.minX + 8, min(x, visible.maxX - panelSize.width - 8))
+        let y = buttonFrame.minY - panelSize.height - 6.0
+
+        panel.setFrameOrigin(NSPoint(x: round(x), y: round(y)))
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+
+        installOutsideClickMonitor()
+    }
+
+    func hidePanel() {
+        panel?.orderOut(nil)
+        removeOutsideClickMonitor()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hidePanel()
+    }
+
+    private func installOutsideClickMonitor() {
+        removeOutsideClickMonitor()
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.hidePanel()
+            }
+        }
+    }
+
+    private func removeOutsideClickMonitor() {
+        if let monitor = globalClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalClickMonitor = nil
+        }
     }
 
     private func showContextMenu() {
-        popover.performClose(nil)
+        hidePanel()
         let menu = NSMenu()
 
         let statusTitle = "Tacet · \(viewModel.currentGuardStatus.label)"
@@ -131,10 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuToggleProtection() { viewModel.toggleProtection() }
     @objc private func menuQuit() { NSApplication.shared.terminate(nil) }
 
-    /// Renders a crisp, pure-icon macOS menu bar emblem:
-    /// - 4 minimalist acoustic waveform bars that adapt automatically to light/dark menu bars;
-    /// - A clean mute slash when Blocked (echoing *tacet*);
-    /// - A bottom-right semantic status dot with a subtle cutout halo.
+    /// Renders a restrained, low-saturation macOS menu bar emblem:
+    /// - 4 minimalist acoustic waveform bars adapted to light/dark menu bar appearance;
+    /// - Clean mute slash when Blocked (*tacet*);
+    /// - Small low-saturation semantic status dot in the lower-right corner.
     private func updateStatusIcon(for status: GuardStatus, button: NSStatusBarButton) {
         let dotColor = TacetTheme.nsColor(for: status)
         let isBlocked = status == .blocked
@@ -145,60 +223,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let img = NSImage(size: size, flipped: false) { _ in
             guard let cg = NSGraphicsContext.current?.cgContext else { return false }
 
-            // Adaptive monochrome glyph color matching the native macOS menu bar appearance.
             let baseInk: NSColor = isDisabled
-                ? NSColor.labelColor.withAlphaComponent(0.38)
-                : NSColor.labelColor.withAlphaComponent(0.92)
+                ? NSColor.labelColor.withAlphaComponent(0.35)
+                : NSColor.labelColor.withAlphaComponent(0.84)
 
-            let barWidths: CGFloat = 1.9
+            let barWidth: CGFloat = 1.85
             let gap: CGFloat = 1.7
-            let heights: [CGFloat] = [5.2, 10.6, 12.4, 7.2]
-            let startX: CGFloat = 2.6
+            let heights: [CGFloat] = [4.8, 9.8, 11.6, 6.8]
+            let startX: CGFloat = 2.8
             let centerY: CGFloat = 9.2
 
             cg.saveGState()
             baseInk.setFill()
             for (idx, h) in heights.enumerated() {
-                let x = startX + CGFloat(idx) * (barWidths + gap)
+                let x = startX + CGFloat(idx) * (barWidth + gap)
                 let y = centerY - h / 2.0
-                let rect = CGRect(x: x, y: y, width: barWidths, height: h)
-                let barPath = NSBezierPath(roundedRect: rect, xRadius: barWidths / 2.0, yRadius: barWidths / 2.0)
-                barPath.fill()
+                let rect = CGRect(x: x, y: y, width: barWidth, height: h)
+                NSBezierPath(roundedRect: rect, xRadius: barWidth / 2.0, yRadius: barWidth / 2.0).fill()
             }
 
-            // Mute slash when Blocked ("tacet" = silent).
             if isBlocked {
                 let slash = NSBezierPath()
-                slash.move(to: NSPoint(x: 2.2, y: 3.4))
-                slash.line(to: NSPoint(x: 15.6, y: 14.8))
+                slash.move(to: NSPoint(x: 2.4, y: 3.6))
+                slash.line(to: NSPoint(x: 15.2, y: 14.4))
                 slash.lineCapStyle = .round
 
-                // Cutout underlay for crisp separation over the waveform bars
                 cg.setBlendMode(.clear)
-                slash.lineWidth = 3.2
+                slash.lineWidth = 3.0
                 slash.stroke()
 
                 cg.setBlendMode(.normal)
                 dotColor.setStroke()
-                slash.lineWidth = 1.55
+                slash.lineWidth = 1.45
                 slash.stroke()
             }
             cg.restoreGState()
 
-            // Bottom-right semantic status badge with clean cutout separation.
-            let dotCenter = NSPoint(x: 16.0, y: 4.0)
-            let cutoutRadius: CGFloat = 3.6
-            let dotRadius: CGFloat = 2.55
+            let dotCenter = NSPoint(x: 15.8, y: 4.1)
+            let cutoutRadius: CGFloat = 3.2
+            let dotRadius: CGFloat = 2.2
 
             cg.saveGState()
             cg.setBlendMode(.clear)
-            let cutoutRect = CGRect(
+            NSBezierPath(ovalIn: CGRect(
                 x: dotCenter.x - cutoutRadius,
                 y: dotCenter.y - cutoutRadius,
                 width: cutoutRadius * 2,
                 height: cutoutRadius * 2
-            )
-            NSBezierPath(ovalIn: cutoutRect).fill()
+            )).fill()
             cg.restoreGState()
 
             let dotRect = CGRect(
@@ -208,10 +280,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 height: dotRadius * 2
             )
             if isChecking {
-                // Hollow ring while actively probing
                 dotColor.setStroke()
-                let ring = NSBezierPath(ovalIn: dotRect.insetBy(dx: 0.5, dy: 0.5))
-                ring.lineWidth = 1.25
+                let ring = NSBezierPath(ovalIn: dotRect.insetBy(dx: 0.45, dy: 0.45))
+                ring.lineWidth = 1.15
                 ring.stroke()
             } else {
                 dotColor.setFill()
