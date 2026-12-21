@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setupPanel() {
         let hosting = NSHostingController(rootView: MenuBarView(vm: viewModel))
-        let size = NSSize(width: 388, height: 576)
+        let size = NSSize(width: 388, height: 560)
 
         let p = MenuBarPanel(
             contentRect: NSRect(origin: .zero, size: size),

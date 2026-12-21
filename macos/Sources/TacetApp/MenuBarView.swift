@@ -29,7 +29,7 @@ struct MenuBarView: View {
 
             footerSection
         }
-        .frame(width: 388, height: 576)
+        .frame(width: 388, height: 560)
         .background(TacetTheme.canvas)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
@@ -47,14 +47,9 @@ struct MenuBarView: View {
                     .fill(TacetTheme.color(for: vm.currentGuardStatus))
                     .frame(width: 8, height: 8)
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Tacet")
-                        .font(TacetTheme.brandFont)
-                        .foregroundStyle(TacetTheme.inkPrimary)
-                    Text("Claude Network Guard")
-                        .font(.system(size: 10.5, weight: .regular))
-                        .foregroundStyle(TacetTheme.inkTertiary)
-                }
+                Text("Tacet")
+                    .font(TacetTheme.brandFont)
+                    .foregroundStyle(TacetTheme.inkPrimary)
 
                 Spacer()
 
@@ -82,7 +77,7 @@ struct MenuBarView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7.5)
+                .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     TacetTheme.statusBlocked.opacity(0.07),
@@ -103,7 +98,7 @@ struct MenuBarView: View {
                         .lineLimit(2)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6.5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     TacetTheme.statusRisk.opacity(0.08),
@@ -178,9 +173,10 @@ struct MenuBarView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
                     .background(TacetTheme.surfaceMuted, in: Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help("点击复制 Guard Proxy 环境变量")
+                .help("复制代理环境变量")
             }
 
             Spacer()
@@ -191,6 +187,7 @@ struct MenuBarView: View {
                 Text("退出")
                     .font(.system(size: 11.5))
                     .foregroundStyle(TacetTheme.inkTertiary)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -217,48 +214,42 @@ private struct OverviewTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if needsInterceptHint {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 11))
-                                .foregroundStyle(TacetTheme.inkSecondary)
-                            Text("当前为监测模式 · 1 步开启发包前 0 字节拦截")
+                            Text("监测模式 · 可接入事前拦截")
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(TacetTheme.inkPrimary)
+                                .foregroundStyle(TacetTheme.inkSecondary)
                             Spacer()
-                            Button(showSetupGuide ? "收起" : "展开") {
+                            Button(showSetupGuide ? "收起" : "接入") {
                                 showSetupGuide.toggle()
                             }
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(TacetTheme.accent)
                             .buttonStyle(.plain)
+                            .contentShape(Rectangle())
                         }
 
                         if showSetupGuide {
-                            Text("任选其一即可在请求发出前拦截，避免异常流量先发出去：")
-                                .font(.system(size: 11))
-                                .foregroundStyle(TacetTheme.inkSecondary)
-
                             HStack(spacing: 6) {
-                                Button("安装 Claude Code Hook") {
+                                Button("安装 Claude Hook") {
                                     vm.installClaudeHook()
                                 }
                                 .buttonStyle(WarmOutlineButtonStyle())
 
-                                Button("受保护启动 Desktop") {
+                                Button("启动 Desktop") {
                                     vm.launchProtectedClaudeDesktop()
                                 }
                                 .buttonStyle(WarmOutlineButtonStyle())
                             }
-
-                            Text("或将系统代理/浏览器指向 127.0.0.1:18443（终端运行 `tacet setup` 查看完整三选一）")
+                            Text("或将系统代理指向 127.0.0.1:18443（终端运行 `tacet setup`）")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(TacetTheme.inkTertiary)
                         }
                     }
-                    .padding(10)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8.5)
                     .background(
-                        TacetTheme.surfaceMuted.opacity(0.8),
+                        TacetTheme.surfaceMuted.opacity(0.75),
                         in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                     )
                     .overlay(
@@ -269,16 +260,11 @@ private struct OverviewTab: View {
 
                 if let st = vm.status, st.awaitingManualRecovery {
                     HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("出口已恢复合规")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(TacetTheme.statusAllowed)
-                            Text("当前为手动恢复模式，确认后解除阻断。")
-                                .font(.system(size: 11))
-                                .foregroundStyle(TacetTheme.inkSecondary)
-                        }
+                        Text("出口已恢复，等待手动放行")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(TacetTheme.statusAllowed)
                         Spacer()
-                        Button("解除阻断") {
+                        Button("放行") {
                             vm.manualRecover()
                         }
                         .buttonStyle(PrimaryEditorialButtonStyle())
@@ -296,11 +282,10 @@ private struct OverviewTab: View {
 
                 // Hero Egress Card
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 11) {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("CLAUDE 真实出口")
+                            Text("当前出口")
                                 .font(TacetTheme.sectionTitleFont)
-                                .tracking(0.5)
                                 .foregroundStyle(TacetTheme.inkTertiary)
                             Spacer()
                             if let egress = vm.status?.currentEgress {
@@ -325,9 +310,10 @@ private struct OverviewTab: View {
                                     Image(systemName: "doc.on.doc")
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(TacetTheme.inkTertiary)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .help("复制出口 IP")
+                                .help("复制 IP")
 
                                 Spacer()
 
@@ -343,43 +329,31 @@ private struct OverviewTab: View {
                                 .fill(TacetTheme.border)
                                 .frame(height: 1)
 
-                            VStack(spacing: 6.5) {
+                            VStack(spacing: 6) {
                                 MetaRow(label: "地区", value: egress.locationLabel)
                                 MetaRow(
-                                    label: "运营商",
-                                    value: "\(egress.isp ?? "未知")\(egress.asn.map { " (\($0))" } ?? "")"
+                                    label: "线路",
+                                    value: [egress.asn, egress.isp].compactMap { $0 }.joined(separator: " · ")
                                 )
-                                MetaRow(label: "传输链路", value: egress.transport.displayLabel)
+                                MetaRow(label: "通道", value: egress.transport.displayLabel)
                                 if let v6 = egress.ipv6 {
-                                    MetaRow(
-                                        label: "IPv6 出口",
-                                        value: "\(v6.ip) (\(v6.country ?? "?"))"
-                                    )
-                                } else {
-                                    MetaRow(label: "IPv6 出口", value: "已关闭 / 不可达")
+                                    MetaRow(label: "IPv6", value: "\(v6.ip) (\(v6.country ?? "?"))")
                                 }
                                 if let genIp = egress.generalExitIp, genIp != egress.exitIp {
                                     MetaRow(
-                                        label: "分流对比",
-                                        value: "通用出口 \(genIp) (\(egress.generalCountry ?? "?"))",
+                                        label: "分流",
+                                        value: "通用 \(genIp) (\(egress.generalCountry ?? "?"))",
                                         highlight: TacetTheme.statusRisk
                                     )
                                 }
                                 if let locked = vm.status?.lockedIp {
-                                    MetaRow(
-                                        label: "锁定 IP",
-                                        value: locked,
-                                        highlight: TacetTheme.accent
-                                    )
-                                }
-                                if let changed = vm.status?.lastIpChangeAt {
-                                    MetaRow(label: "上次漂移", value: formatIso(changed))
+                                    MetaRow(label: "锁定", value: locked, highlight: TacetTheme.accent)
                                 }
                             }
                         } else {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text("正在确认 Claude 端到端真实出口...")
+                                Text("正在校验出口...")
                                     .font(TacetTheme.bodyFont)
                                     .foregroundStyle(TacetTheme.inkSecondary)
                             }
@@ -396,7 +370,7 @@ private struct OverviewTab: View {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10.5, weight: .medium))
-                            Text("立即重检")
+                            Text("重检")
                         }
                     }
                     .buttonStyle(PrimaryEditorialButtonStyle())
@@ -407,7 +381,7 @@ private struct OverviewTab: View {
                         HStack(spacing: 5) {
                             Image(systemName: vm.status?.lockedIp == nil ? "lock" : "lock.open")
                                 .font(.system(size: 10.5))
-                            Text(vm.status?.lockedIp == nil ? "锁定 IP" : "解锁 IP")
+                            Text(vm.status?.lockedIp == nil ? "锁定" : "解锁")
                         }
                     }
                     .buttonStyle(WarmOutlineButtonStyle())
@@ -417,7 +391,7 @@ private struct OverviewTab: View {
                     Button {
                         vm.toggleProtection()
                     } label: {
-                        Text(vm.status?.protectionEnabled == true ? "暂停保护" : "开启保护")
+                        Text(vm.status?.protectionEnabled == true ? "暂停" : "开启")
                     }
                     .buttonStyle(WarmOutlineButtonStyle())
                 }
@@ -425,11 +399,11 @@ private struct OverviewTab: View {
                 // Live Metrics Strip
                 HStack(spacing: 10) {
                     StatTile(
-                        title: "活跃受保护隧道",
+                        title: "活跃隧道",
                         value: "\(vm.status?.activeTunnels ?? 0)"
                     )
                     StatTile(
-                        title: "累计拦截请求",
+                        title: "已拦截",
                         value: "\(vm.status?.blockedRequestsTotal ?? 0)",
                         accent: (vm.status?.blockedRequestsTotal ?? 0) > 0 ? TacetTheme.statusBlocked : nil
                     )
@@ -437,18 +411,17 @@ private struct OverviewTab: View {
 
                 // Per-App Outbound Path Card
                 EditorialCard {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("受保护应用实时链路")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("应用链路")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
                         if vm.apps.isEmpty {
-                            Text("暂未检测到运行中的受保护应用")
+                            Text("无运行中的受保护应用")
                                 .font(.system(size: 12))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         } else {
-                            VStack(spacing: 7.5) {
+                            VStack(spacing: 7) {
                                 ForEach(vm.apps) { app in
                                     HStack(spacing: 8) {
                                         Circle()
@@ -467,7 +440,7 @@ private struct OverviewTab: View {
                                         }
                                         Spacer()
                                         if app.isFrozen {
-                                            Text("已挂起")
+                                            Text("挂起")
                                                 .font(.system(size: 10, weight: .medium))
                                                 .foregroundStyle(TacetTheme.statusRisk)
                                                 .padding(.horizontal, 6)
@@ -501,34 +474,170 @@ private struct OverviewTab: View {
     }
 }
 
-// MARK: - Timeline Tab
+// MARK: - Timeline Tab (Stability & Transitions — Zero Routine Noise)
+
+private struct EgressSegment: Identifiable {
+    let id: String
+    let ip: String
+    let country: String
+    let isp: String?
+    let startIso: String
+    let endIso: String
+    let isCurrent: Bool
+    let sampleCount: Int
+}
 
 private struct TimelineTab: View {
     @Bindable var vm: TacetViewModel
 
+    /// Only real network transitions (IP jump, ISP jump, block, recovery) — strips routine recheck noise.
+    private var significantEvents: [GuardEvent] {
+        vm.events.filter { ev in
+            switch ev.kind {
+            case "ip_changed", "isp_changed", "blocked", "recovered", "app_frozen":
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// Collapses consecutive identical `(exitIp, country)` records into clean time segments.
+    private var segments: [EgressSegment] {
+        // `vm.history` is newest-first.
+        var result: [EgressSegment] = []
+        for item in vm.history {
+            if let last = result.last, last.ip == item.exitIp && last.country == item.country {
+                let updated = EgressSegment(
+                    id: last.id,
+                    ip: last.ip,
+                    country: last.country,
+                    isp: last.isp ?? item.isp,
+                    startIso: item.checkedAt,
+                    endIso: last.endIso,
+                    isCurrent: last.isCurrent,
+                    sampleCount: last.sampleCount + 1
+                )
+                result[result.count - 1] = updated
+            } else {
+                result.append(EgressSegment(
+                    id: "\(item.checkedAt)-\(item.exitIp)",
+                    ip: item.exitIp,
+                    country: item.country,
+                    isp: item.isp,
+                    startIso: item.checkedAt,
+                    endIso: item.checkedAt,
+                    isCurrent: result.isEmpty,
+                    sampleCount: 1
+                ))
+            }
+        }
+        return result
+    }
+
+    private var ipJumpCount: Int {
+        max(0, segments.count - 1)
+    }
+
+    private var blockCount: Int {
+        significantEvents.filter { $0.kind == "blocked" }.count
+    }
+
+    private var stableDurationLabel: String {
+        guard let current = segments.first,
+              let start = parseIsoDate(current.startIso)
+        else { return "—" }
+        let secs = max(0, Int(Date().timeIntervalSince(start)))
+        if secs < 60 { return "<1m" }
+        let mins = secs / 60
+        if mins < 60 { return "\(mins)m" }
+        let hours = mins / 60
+        let remMins = mins % 60
+        return remMins == 0 ? "\(hours)h" : "\(hours)h \(remMins)m"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                // Stability Summary Strip
+                HStack(spacing: 8) {
+                    StatTile(title: "当前稳定", value: stableDurationLabel, accent: TacetTheme.statusAllowed)
+                    StatTile(
+                        title: "IP 跳变",
+                        value: "\(ipJumpCount)",
+                        accent: ipJumpCount > 0 ? TacetTheme.statusRisk : nil
+                    )
+                    StatTile(
+                        title: "触发阻断",
+                        value: "\(blockCount)",
+                        accent: blockCount > 0 ? TacetTheme.statusBlocked : nil
+                    )
+                }
+
+                // Collapsed Egress Segments
                 EditorialCard {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("异常与防护事件")
+                        Text("出口区段")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
-                        if vm.events.isEmpty {
-                            Text("当前暂无异常或状态变更事件")
+                        if segments.isEmpty {
+                            Text("尚无出口记录")
                                 .font(.system(size: 12))
                                 .foregroundStyle(TacetTheme.inkSecondary)
                         } else {
+                            VStack(spacing: 8) {
+                                ForEach(segments.prefix(8)) { seg in
+                                    HStack(spacing: 8) {
+                                        Circle()
+                                            .fill(seg.isCurrent ? TacetTheme.statusAllowed : TacetTheme.inkTertiary.opacity(0.4))
+                                            .frame(width: 6, height: 6)
+                                        Text(seg.ip)
+                                            .font(TacetTheme.monoSmallFont)
+                                            .monospacedDigit()
+                                            .foregroundStyle(TacetTheme.inkPrimary)
+                                        Text(seg.country)
+                                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(TacetTheme.inkSecondary)
+                                            .padding(.horizontal, 5.5)
+                                            .padding(.vertical, 1.5)
+                                            .background(TacetTheme.surfaceMuted, in: Capsule())
+                                        Spacer()
+                                        Text(segmentRangeLabel(seg))
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundStyle(TacetTheme.inkTertiary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Significant Network Jumps & Blocks Only
+                EditorialCard {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("跳变与阻断")
+                            .font(TacetTheme.sectionTitleFont)
+                            .foregroundStyle(TacetTheme.inkTertiary)
+
+                        if significantEvents.isEmpty {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(TacetTheme.statusAllowed)
+                                    .frame(width: 6, height: 6)
+                                Text("近期无跳变或异常，链路稳定")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(TacetTheme.inkSecondary)
+                            }
+                        } else {
                             VStack(spacing: 7) {
-                                ForEach(vm.events.prefix(12)) { ev in
-                                    VStack(alignment: .leading, spacing: 3) {
+                                ForEach(significantEvents.prefix(12)) { ev in
+                                    VStack(alignment: .leading, spacing: 2.5) {
                                         HStack(alignment: .firstTextBaseline) {
                                             Circle()
-                                                .fill(eventColor(ev.severity))
+                                                .fill(eventColor(ev.kind))
                                                 .frame(width: 5.5, height: 5.5)
-                                            Text(ev.title)
+                                            Text(shortEventTitle(ev.kind))
                                                 .font(.system(size: 12, weight: .medium))
                                                 .foregroundStyle(TacetTheme.inkPrimary)
                                             Spacer()
@@ -540,49 +649,14 @@ private struct TimelineTab: View {
                                             .font(.system(size: 11))
                                             .foregroundStyle(TacetTheme.inkSecondary)
                                             .padding(.leading, 11)
+                                            .lineLimit(2)
                                     }
-                                    .padding(8.5)
+                                    .padding(8)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
-                                        TacetTheme.surfaceMuted.opacity(0.65),
-                                        in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                        TacetTheme.surfaceMuted.opacity(0.6),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                EditorialCard {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("出口 IP 历史记录")
-                            .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.5)
-                            .foregroundStyle(TacetTheme.inkTertiary)
-
-                        if vm.history.isEmpty {
-                            Text("尚无出口探测记录")
-                                .font(.system(size: 12))
-                                .foregroundStyle(TacetTheme.inkSecondary)
-                        } else {
-                            VStack(spacing: 6.5) {
-                                ForEach(vm.history.prefix(10)) { item in
-                                    HStack(spacing: 8) {
-                                        Text(item.exitIp)
-                                            .font(TacetTheme.monoSmallFont)
-                                            .monospacedDigit()
-                                            .foregroundStyle(TacetTheme.inkPrimary)
-                                        Text(item.country)
-                                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(TacetTheme.inkSecondary)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 1.5)
-                                            .background(TacetTheme.surfaceMuted, in: Capsule())
-                                        Spacer()
-                                        Text(formatIso(item.checkedAt))
-                                            .font(.system(size: 10.5, design: .monospaced))
-                                            .foregroundStyle(TacetTheme.inkTertiary)
-                                    }
                                 }
                             }
                         }
@@ -594,10 +668,29 @@ private struct TimelineTab: View {
         }
     }
 
-    private func eventColor(_ severity: String) -> Color {
-        switch severity {
-        case "critical": return TacetTheme.statusBlocked
-        case "warning": return TacetTheme.statusRisk
+    private func segmentRangeLabel(_ seg: EgressSegment) -> String {
+        let start = formatShortHm(seg.startIso)
+        if seg.isCurrent {
+            return "\(start) – 至今"
+        }
+        return "\(start) – \(formatShortHm(seg.endIso))"
+    }
+
+    private func shortEventTitle(_ kind: String) -> String {
+        switch kind {
+        case "ip_changed": return "IP 跳变"
+        case "isp_changed": return "运营商变化"
+        case "blocked": return "触发阻断"
+        case "recovered": return "恢复放行"
+        case "app_frozen": return "应用已挂起"
+        default: return "状态变化"
+        }
+    }
+
+    private func eventColor(_ kind: String) -> Color {
+        switch kind {
+        case "blocked": return TacetTheme.statusBlocked
+        case "ip_changed", "isp_changed", "app_frozen": return TacetTheme.statusRisk
         default: return TacetTheme.statusAllowed
         }
     }
@@ -615,7 +708,7 @@ private struct PolicyTab: View {
     @State private var blockOnIspChange: Bool = false
     @State private var autoRecover: Bool = true
     @State private var ipv6Consistency: String = "strict"
-    @State private var verifyFreshnessSecs: Int = 5
+    @State private var verifyFreshnessSecs: Int = 0
     @State private var loaded: Bool = false
 
     var body: some View {
@@ -623,31 +716,29 @@ private struct PolicyTab: View {
             VStack(alignment: .leading, spacing: 10) {
                 EditorialCard {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("出口白名单")
+                        Text("允许范围")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
-                        PolicyField(title: "允许的国家代码（逗号分隔）", placeholder: "US,JP,SG", text: $countriesText)
-                        PolicyField(title: "CIDR 白名单（留空按国家校验）", placeholder: "209.95.132.0/24", text: $cidrsText)
-                        PolicyField(title: "锁定指定出口 IP（可选）", placeholder: "留空表示不锁定", text: $lockedIpText)
+                        PolicyField(title: "允许地区", placeholder: "US,JP,SG", text: $countriesText)
+                        PolicyField(title: "CIDR 白名单", placeholder: "留空按地区校验", text: $cidrsText)
+                        PolicyField(title: "锁定 IP", placeholder: "留空不锁定", text: $lockedIpText)
                     }
                 }
 
                 EditorialCard {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("应用层兜底与秒断策略")
+                        Text("拦截规则")
                             .font(TacetTheme.sectionTitleFont)
-                            .tracking(0.5)
                             .foregroundStyle(TacetTheme.inkTertiary)
 
-                        Toggle("禁止物理网卡直连（要求代理或 TUN）", isOn: $requireProxyOrTun)
+                        Toggle("禁止物理直连", isOn: $requireProxyOrTun)
                             .font(.system(size: 12))
-                        Toggle("零容忍 IP 漂移（出口变化立即秒断）", isOn: $blockOnIpChange)
+                        Toggle("IP 跳变即阻断", isOn: $blockOnIpChange)
                             .font(.system(size: 12))
-                        Toggle("运营商 / ASN 变更时直接阻断", isOn: $blockOnIspChange)
+                        Toggle("运营商变化阻断", isOn: $blockOnIspChange)
                             .font(.system(size: 12))
-                        Toggle("出口恢复合规后自动放行", isOn: $autoRecover)
+                        Toggle("恢复后自动放行", isOn: $autoRecover)
                             .font(.system(size: 12))
 
                         Rectangle()
@@ -655,29 +746,27 @@ private struct PolicyTab: View {
                             .frame(height: 1)
 
                         HStack {
-                            Text("IPv6 出口一致性")
+                            Text("IPv6 校验")
                                 .font(.system(size: 12))
                             Spacer()
                             Picker("", selection: $ipv6Consistency) {
-                                Text("严格阻断").tag("strict")
-                                Text("仅告警").tag("warn")
+                                Text("严格").tag("strict")
+                                Text("告警").tag("warn")
                                 Text("忽略").tag("ignore")
                             }
                             .labelsHidden()
-                            .frame(width: 108)
+                            .frame(width: 92)
                         }
 
                         HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("建连前现验窗口")
-                                    .font(.system(size: 12))
-                                Text("设为 0s 即每次新建连接零缓存现验")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(TacetTheme.inkTertiary)
-                            }
+                            Text("建连现验")
+                                .font(.system(size: 12))
+                            Text(verifyFreshnessSecs == 0 ? "每次" : "\(verifyFreshnessSecs)s")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(TacetTheme.inkTertiary)
                             Spacer()
-                            Stepper("\(verifyFreshnessSecs)s", value: $verifyFreshnessSecs, in: 0...60)
-                                .font(.system(size: 12, design: .monospaced))
+                            Stepper("", value: $verifyFreshnessSecs, in: 0...60)
+                                .labelsHidden()
                         }
                     }
                 }
@@ -685,7 +774,7 @@ private struct PolicyTab: View {
                 Button {
                     applyChanges()
                 } label: {
-                    Text("保存策略并立即重检")
+                    Text("保存并重检")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryEditorialButtonStyle())
@@ -750,12 +839,13 @@ private struct MetaRow: View {
             Text(label)
                 .font(.system(size: 11.5))
                 .foregroundStyle(TacetTheme.inkTertiary)
-                .frame(width: 60, alignment: .leading)
+                .frame(width: 40, alignment: .leading)
             Text(value)
                 .font(.system(size: 12, weight: highlight != nil ? .medium : .regular))
                 .foregroundStyle(highlight ?? TacetTheme.inkPrimary)
                 .textSelection(.enabled)
-                .lineLimit(2)
+                .lineLimit(1)
+                .truncationMode(.tail)
             Spacer(minLength: 0)
         }
     }
@@ -772,13 +862,13 @@ private struct StatTile: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(TacetTheme.inkTertiary)
             Text(value)
-                .font(.system(size: 15.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(accent ?? TacetTheme.inkPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8.5)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
         .background(TacetTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(
@@ -794,15 +884,16 @@ private struct PolicyField: View {
     @Binding var text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 10) {
             Text(title)
                 .font(.system(size: 11.5))
                 .foregroundStyle(TacetTheme.inkSecondary)
+                .frame(width: 72, alignment: .leading)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .font(TacetTheme.monoSmallFont)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5.5)
                 .background(
                     TacetTheme.surfaceMuted,
                     in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
@@ -815,12 +906,22 @@ private struct PolicyField: View {
     }
 }
 
-private func formatIso(_ iso: String) -> String {
+private func parseIsoDate(_ iso: String) -> Date? {
     let fmt = ISO8601DateFormatter()
     fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let date = fmt.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
-    guard let date else { return String(iso.prefix(19)) }
+    return fmt.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+}
+
+private func formatIso(_ iso: String) -> String {
+    guard let date = parseIsoDate(iso) else { return String(iso.prefix(19)) }
     let out = DateFormatter()
     out.dateFormat = "HH:mm:ss"
+    return out.string(from: date)
+}
+
+private func formatShortHm(_ iso: String) -> String {
+    guard let date = parseIsoDate(iso) else { return String(iso.prefix(16)) }
+    let out = DateFormatter()
+    out.dateFormat = "HH:mm"
     return out.string(from: date)
 }

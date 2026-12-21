@@ -31,6 +31,7 @@ struct DaemonState {
     process_guard: Mutex<ProcessGuard>,
     probe_mutex: Mutex<()>,
     latest_notification: Mutex<Option<NotificationRecord>>,
+    last_recorded_egress: Mutex<Option<tacet_core::model::EgressSnapshot>>,
     proxy_listen_addr: String,
     proxy_port: u16,
 }
@@ -151,6 +152,10 @@ impl DaemonState {
             }
         }
         for ev in &outcome.events {
+            // Skip routine recheck-trigger noise in user-facing timeline; only persist real transitions.
+            if ev.kind == EventKind::RecheckTriggered {
+                continue;
+            }
             let _ = self.store.record_event(
                 Utc::now(),
                 ev.kind,
@@ -191,7 +196,30 @@ impl DaemonState {
         };
 
         if let Ok(ref snap) = probe_res {
-            let _ = self.store.record_egress(snap);
+            let should_record = {
+                let mut prev = self.last_recorded_egress.lock().await;
+                let changed = match prev.as_ref() {
+                    None => true,
+                    Some(last) => {
+                        last.exit_ip != snap.exit_ip
+                            || last.country != snap.country
+                            || last.asn != snap.asn
+                            || last.transport != snap.transport
+                            || snap
+                                .checked_at
+                                .signed_duration_since(last.checked_at)
+                                .num_seconds()
+                                >= 600
+                    }
+                };
+                if changed {
+                    *prev = Some(snap.clone());
+                }
+                changed
+            };
+            if should_record {
+                let _ = self.store.record_egress(snap);
+            }
         }
 
         let outcome = {
@@ -290,6 +318,7 @@ pub async fn run_daemon(paths: TacetPaths) -> Result<(), String> {
         process_guard: Mutex::new(ProcessGuard::default()),
         probe_mutex: Mutex::new(()),
         latest_notification: Mutex::new(None),
+        last_recorded_egress: Mutex::new(None),
         proxy_listen_addr: bound_addr.to_string(),
         proxy_port: bound_addr.port(),
     });

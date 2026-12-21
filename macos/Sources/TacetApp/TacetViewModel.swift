@@ -217,8 +217,8 @@ final class TacetViewModel {
             }
         case .timeline:
             let fetched = await Task.detached(priority: .utility) {
-                let evs = try? ipc.fetchEvents(limit: 20)
-                let hist = try? ipc.fetchHistory(limit: 20)
+                let evs = try? ipc.fetchEvents(limit: 80)
+                let hist = try? ipc.fetchHistory(limit: 200)
                 return (evs, hist)
             }.value
             if let evs = fetched.0, self.events != evs {

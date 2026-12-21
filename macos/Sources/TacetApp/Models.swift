@@ -19,11 +19,11 @@ enum GuardStatus: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .allowed: return "网络正常"
-        case .allowedWithRisk: return "IP 变化或存在风险"
-        case .blocked: return "已触发网络阻断"
-        case .checking: return "正在检查"
-        case .disabled: return "保护已关闭"
+        case .allowed: return "正常"
+        case .allowedWithRisk: return "有变化"
+        case .blocked: return "已阻断"
+        case .checking: return "检测中"
+        case .disabled: return "已关闭"
         }
     }
 }
@@ -44,17 +44,19 @@ struct TransportMode: Codable, Sendable, Equatable {
     var displayLabel: String {
         switch kind {
         case "tun_and_proxy":
-            return "TUN (\(tunIface ?? "?")) + Proxy (\(proxyAddr ?? "?"))"
+            let port = proxyAddr?.split(separator: ":").last.map { ":\($0)" } ?? ""
+            return "\(tunIface ?? "tun") · \(port.isEmpty ? "代理" : port)"
         case "pure_tun":
-            return "Pure TUN (\(tunIface ?? "?"))"
+            return "TUN · \(tunIface ?? "?")"
         case "system_proxy":
-            return "System Proxy (\(proxyAddr ?? "?"))"
+            let port = proxyAddr?.split(separator: ":").last.map { ":\($0)" } ?? (proxyAddr ?? "?")
+            return "代理 · \(port)"
         case "explicit_proxy":
-            return "Explicit Proxy (\(proxyAddr ?? "?"))"
+            return "指定代理 · \(proxyAddr ?? "?")"
         case "direct_physical":
-            return "Direct Physical (\(iface ?? "?"))"
+            return "物理直连 · \(iface ?? "?")"
         default:
-            return "Unknown"
+            return "未知"
         }
     }
 }

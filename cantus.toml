@@ -6,38 +6,16 @@ version = 1
 name = "tacet"
 description = "Fail-closed macOS network egress guard for Claude (CLI, Desktop, Browser, Magpie) with pre-request Guard Proxy, optional PF kernel anchor, and native Swift 6 menu bar app."
 taste_file = ".cantus/taste.md"
-taste_db = ".cantus/taste.db"
-vendors_dir = ".vendors"
 watch_roots = ["crates/", "macos/Sources/"]
 max_doc_lines = 250
 max_code_block_lines = 40
 
 # ---------------------------------------------------------------------------
-# 一、主题词表（全仓唯一 Owner）
-# ---------------------------------------------------------------------------
-[[topic]]
-id = "tacet-architecture"
-aka = ["总体架构", "三层纵深防御", "Fail-Closed", "CLI 与 IPC 契约"]
-
-[[topic]]
-id = "tacet-policy-and-probe"
-aka = ["策略引擎", "状态机", "CIDR 与 IP 锁定", "出口探测", "IPv6 一致性", "路由事件"]
-
-[[topic]]
-id = "tacet-enforcement"
-aka = ["Guard Proxy", "活跃隧道掐断", "PF 内核锚点", "进程防护"]
-
-[[topic]]
-id = "tacet-menubar-and-store"
-aka = ["菜单栏应用", "macOS 通知", "休眠唤醒", "历史时间线", "SQLite 账本"]
-
-# ---------------------------------------------------------------------------
-# 二、父子活契约树与精确路径绑定
+# 一、父子活契约树与精确路径绑定
 # ---------------------------------------------------------------------------
 [[contract]]
 id = "TACET-00"
 path = "docs/00-tacet-architecture.md"
-owns = ["tacet-architecture"]
 paths = [
   "cantus.toml",
   "Cargo.toml",
@@ -56,7 +34,6 @@ invariants = [
 id = "TACET-01"
 parent = "TACET-00"
 path = "docs/01-policy-and-probe.md"
-owns = ["tacet-policy-and-probe"]
 paths = [
   "crates/tacet-core/",
   "crates/tacet-probe/",
@@ -73,7 +50,6 @@ id = "TACET-02"
 parent = "TACET-00"
 depends_on = ["TACET-01"]
 path = "docs/02-guard-proxy-and-enforcement.md"
-owns = ["tacet-enforcement"]
 paths = [
   "crates/tacet-proxy/",
 ]
@@ -89,7 +65,6 @@ id = "TACET-03"
 parent = "TACET-00"
 depends_on = ["TACET-01"]
 path = "docs/03-macos-menubar-and-observability.md"
-owns = ["tacet-menubar-and-store"]
 paths = [
   "crates/tacet-store/",
   "macos/Sources/",
@@ -101,7 +76,7 @@ invariants = [
 ]
 
 # ---------------------------------------------------------------------------
-# 三、模块依赖拓扑（严格单向无环）
+# 二、模块依赖拓扑（严格单向无环）
 # ---------------------------------------------------------------------------
 [[module]]
 name = "tacet-core"
@@ -134,7 +109,7 @@ role = "app"
 allow_deps = ["tacet-core", "tacet-store", "tacet-probe", "tacet-proxy"]
 
 # ---------------------------------------------------------------------------
-# 四、符号与包级导入隔离门禁
+# 三、符号与包级导入隔离门禁
 # ---------------------------------------------------------------------------
 [[import_rule]]
 name = "sqlite-only-in-store"
@@ -149,7 +124,7 @@ allowed_paths = ["crates/tacet-probe/", "crates/tacet-proxy/", "crates/tacet-cli
 reason = "tacet-core 必须保持纯同步、纯内存、零 IO 副作用，确保策略评估与 PF 规则生成 100% 确定性可测。"
 
 # ---------------------------------------------------------------------------
-# 五、机器可跑验收判据
+# 四、机器可跑验收判据
 # ---------------------------------------------------------------------------
 [[verifier]]
 id = "rust-gates"
@@ -158,5 +133,5 @@ required = true
 
 [[verifier]]
 id = "cantus-check"
-cmd = "/Users/terrytywang/Projects/cantus/target/debug/cantus check --strict"
+cmd = "cantus check --strict"
 required = true
