@@ -65,7 +65,8 @@ install-macos: build-macos install-cli
 	-pkill -x TacetApp
 	rm -rf "$(INSTALL_APP)"
 	cp -R "$(APP)" "$(INSTALL_APP)"
-	@echo "Installed $(INSTALL_APP) and $(CLI_BIN_DIR)/tacet. Launch with: open $(INSTALL_APP)"
+	@echo "Installed $(INSTALL_APP) and $(CLI_BIN_DIR)/tacet."
+	@echo "Next: open $(INSTALL_APP) && tacet setup"
 
 uninstall-macos:
 	-pkill -x TacetApp

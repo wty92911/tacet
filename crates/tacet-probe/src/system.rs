@@ -15,11 +15,45 @@ pub struct SystemProxyInfo {
 
 impl SystemProxyInfo {
     pub fn preferred_proxy_url(&self) -> Option<String> {
-        self.https_proxy
-            .clone()
-            .or_else(|| self.http_proxy.clone())
-            .or_else(|| self.socks_proxy.clone())
+        self.preferred_proxy_url_excluding(None)
     }
+
+    /// Returns the preferred macOS system proxy URL while skipping any address that points back
+    /// to Tacet's own Guard Proxy listener (prevents self-loop when chaining system proxy).
+    pub fn preferred_proxy_url_excluding(&self, self_listen_addr: Option<&str>) -> Option<String> {
+        let candidates = [
+            self.https_proxy.as_deref(),
+            self.http_proxy.as_deref(),
+            self.socks_proxy.as_deref(),
+        ];
+        for url in candidates.into_iter().flatten() {
+            if let Some(listen) = self_listen_addr
+                && is_same_local_listener(url, listen)
+            {
+                continue;
+            }
+            return Some(url.to_string());
+        }
+        None
+    }
+}
+
+pub fn is_same_local_listener(proxy_url: &str, listen_addr: &str) -> bool {
+    let url_host_port = proxy_url
+        .trim()
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(proxy_url.trim())
+        .split('/')
+        .next()
+        .unwrap_or("");
+    let listen = listen_addr.trim();
+    if url_host_port.eq_ignore_ascii_case(listen) {
+        return true;
+    }
+    // Treat 127.0.0.1:<port> and localhost:<port> as equivalent local listeners.
+    let norm = |s: &str| s.to_ascii_lowercase().replace("localhost:", "127.0.0.1:");
+    norm(url_host_port) == norm(listen)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -404,6 +438,15 @@ mod tests {
             Some("socks5h://127.0.0.1:7890")
         );
         assert_eq!(info.primary_port, Some(7890));
+        assert_eq!(
+            info.preferred_proxy_url_excluding(Some("127.0.0.1:7890")),
+            None
+        );
+        assert_eq!(
+            info.preferred_proxy_url_excluding(Some("127.0.0.1:18443"))
+                .as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
     }
 
     #[test]

@@ -22,6 +22,8 @@ final class TacetViewModel {
     var isBusy: Bool = false
     var toastMessage: String?
     var activeTab: PanelTab = .overview
+    var claudeHookInstalled: Bool = false
+    var setupHintDismissed: Bool = false
 
     private let client = IpcClient()
     private var pollTask: Task<Void, Never>?
@@ -47,10 +49,67 @@ final class TacetViewModel {
     func setPanelVisible(_ visible: Bool) {
         isPanelVisible = visible
         if visible {
+            refreshHookInstalledFlag()
             Task {
                 await refreshStatusOnly()
                 await refreshForTab(activeTab)
             }
+        }
+    }
+
+    func refreshHookInstalledFlag() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let path = "\(home)/.claude/settings.json"
+        if let raw = try? String(contentsOfFile: path, encoding: .utf8) {
+            claudeHookInstalled = raw.contains("tacet") && raw.contains("hook-check")
+        } else {
+            claudeHookInstalled = false
+        }
+    }
+
+    func installClaudeHook() {
+        isBusy = true
+        Task {
+            let ok = await Task.detached { () -> Bool in
+                Self.runBundledCli(["hook", "install"])
+            }.value
+            await MainActor.run {
+                self.isBusy = false
+                self.refreshHookInstalledFlag()
+                self.showToast(ok ? "已安装 Claude Code 事前门禁 Hook" : "安装 Hook 失败，请运行 tacet hook install")
+            }
+        }
+    }
+
+    func launchProtectedClaudeDesktop() {
+        isBusy = true
+        Task {
+            let ok = await Task.detached { () -> Bool in
+                Self.runBundledCli(["launch", "claude-desktop"])
+            }.value
+            await MainActor.run {
+                self.isBusy = false
+                self.showToast(ok ? "已通过 Guard Proxy 启动 Claude Desktop" : "未找到 Claude Desktop 或出口未通过校验")
+            }
+        }
+    }
+
+    private nonisolated static func runBundledCli(_ args: [String]) -> Bool {
+        let bundleBin = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/tacet").path
+        let homeBin = "\(FileManager.default.homeDirectoryForCurrentUser.path)/.local/bin/tacet"
+        let exePath = FileManager.default.isExecutableFile(atPath: bundleBin) ? bundleBin : homeBin
+        guard FileManager.default.isExecutableFile(atPath: exePath) else { return false }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: exePath)
+        proc.arguments = args
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus == 0
+        } catch {
+            return false
         }
     }
 

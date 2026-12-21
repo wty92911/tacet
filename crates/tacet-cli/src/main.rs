@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod daemon;
+mod hooks;
 mod ipc_client;
 mod paths;
 mod pf_ctl;
@@ -110,6 +111,18 @@ enum Commands {
         #[arg(required = true, trailing_var_arg = true)]
         cmd: Vec<String>,
     },
+    /// Launch a supported app (`claude-desktop`, `magpie`, `claude`) through Tacet Guard Proxy after live verification.
+    Launch {
+        #[arg(value_enum)]
+        target: LaunchTarget,
+    },
+    /// Manage Claude Code pre-prompt Fail-Closed hooks (`install`, `uninstall`, `status`).
+    Hook {
+        #[command(subcommand)]
+        action: HookAction,
+    },
+    /// Inspect your environment and print a simple 3-option onboarding guide.
+    Setup,
     /// Claude Code SessionStart / UserPromptSubmit Fail-Closed hook (exits 2 if blocked).
     HookCheck,
     /// Manage the isolated macOS PF kernel anchor (`com.tacet.guard`).
@@ -121,6 +134,32 @@ enum Commands {
     InstallAgent,
     /// Remove LaunchAgent, flush PF anchor if active, and clean up runtime sockets.
     Uninstall,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug)]
+enum LaunchTarget {
+    ClaudeDesktop,
+    Magpie,
+    Claude,
+}
+
+#[derive(Subcommand)]
+enum HookAction {
+    /// Install Fail-Closed SessionStart & UserPromptSubmit hooks into ~/.claude/settings.json.
+    Install {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove Tacet hooks from ~/.claude/settings.json cleanly.
+    Uninstall {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check whether Tacet Claude Code hooks are installed.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -220,9 +259,19 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
             let cfg = paths.load_or_create_config()?;
             let prober = EgressProber::new();
             let res = if fast {
-                prober.probe_fast(cfg.proxy.upstream_proxy.as_deref()).await
+                prober
+                    .probe_fast(
+                        cfg.proxy.upstream_proxy.as_deref(),
+                        Some(&cfg.proxy.listen_addr),
+                    )
+                    .await
             } else {
-                prober.probe(cfg.proxy.upstream_proxy.as_deref()).await
+                prober
+                    .probe(
+                        cfg.proxy.upstream_proxy.as_deref(),
+                        Some(&cfg.proxy.listen_addr),
+                    )
+                    .await
             };
 
             let mut engine = PolicyEngine::new(cfg.clone());
@@ -575,7 +624,12 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
                 _ => {
                     // Daemon not running -> perform standalone Fail-Closed check!
                     let prober = EgressProber::new();
-                    let res = prober.probe_fast(cfg.proxy.upstream_proxy.as_deref()).await;
+                    let res = prober
+                        .probe_fast(
+                            cfg.proxy.upstream_proxy.as_deref(),
+                            Some(&cfg.proxy.listen_addr),
+                        )
+                        .await;
                     let mut eng = PolicyEngine::new(cfg.clone());
                     let out = eng.evaluate_probe(res.map_err(|e| e.to_string()), Utc::now());
                     if !out.status.is_passing() {
@@ -628,18 +682,179 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
             Ok(ExitCode::from(st.code().unwrap_or(1) as u8))
         }
 
+        Commands::Launch { target } => {
+            // Always run a fresh pre-launch end-to-end verification before opening the app.
+            let snapshot = match send_request(
+                &paths.socket_file,
+                &IpcRequest::TriggerRecheck {
+                    trigger: "pre_launch".into(),
+                },
+            )
+            .await
+            {
+                Ok(IpcResponse::Status(s)) => *s,
+                _ => {
+                    return Err(
+                        "Tacet daemon is not running. Open Tacet.app or run `tacet daemon` first so Guard Proxy (127.0.0.1:18443) is active."
+                            .into(),
+                    );
+                }
+            };
+
+            if !snapshot.status.is_passing() {
+                let reason = snapshot
+                    .block_reason_text
+                    .unwrap_or_else(|| "当前出口未通过校验".into());
+                eprintln!("🔴 [tacet launch] 拒绝启动 {:?}：{reason}", target);
+                return Ok(ExitCode::from(75));
+            }
+
+            let guard_url = format!("http://{}", snapshot.proxy_listen_addr);
+            let no_proxy = "127.0.0.1,localhost,::1";
+
+            match target {
+                LaunchTarget::ClaudeDesktop => {
+                    let st = Command::new("/usr/bin/open")
+                        .args([
+                            "-a",
+                            "Claude",
+                            "--args",
+                            &format!("--proxy-server={guard_url}"),
+                            "--proxy-bypass-list=127.0.0.1;localhost",
+                        ])
+                        .status()
+                        .await
+                        .map_err(|e| format!("failed to launch Claude Desktop: {e}"))?;
+                    if st.success() {
+                        println!(
+                            "🟢 已通过 Guard Proxy ({guard_url}) 启动 Claude Desktop（事前核验通过）"
+                        );
+                        Ok(ExitCode::SUCCESS)
+                    } else {
+                        Err("Claude Desktop (/Applications/Claude.app) not found or failed to launch".into())
+                    }
+                }
+                LaunchTarget::Magpie => {
+                    let magpie_bin = "/Applications/magpie.app/Contents/MacOS/magpie";
+                    if !std::path::Path::new(magpie_bin).exists() {
+                        return Err("Magpie not found at /Applications/magpie.app".into());
+                    }
+                    let _ = Command::new(magpie_bin)
+                        .arg("gui")
+                        .env("HTTP_PROXY", &guard_url)
+                        .env("HTTPS_PROXY", &guard_url)
+                        .env("ALL_PROXY", &guard_url)
+                        .env("http_proxy", &guard_url)
+                        .env("https_proxy", &guard_url)
+                        .env("all_proxy", &guard_url)
+                        .env("NO_PROXY", no_proxy)
+                        .env("no_proxy", no_proxy)
+                        .spawn()
+                        .map_err(|e| format!("failed to launch Magpie: {e}"))?;
+                    println!("🟢 已通过 Guard Proxy ({guard_url}) 启动 Magpie（事前核验通过）");
+                    Ok(ExitCode::SUCCESS)
+                }
+                LaunchTarget::Claude => {
+                    let st = Command::new("claude")
+                        .env("HTTP_PROXY", &guard_url)
+                        .env("HTTPS_PROXY", &guard_url)
+                        .env("ALL_PROXY", &guard_url)
+                        .env("http_proxy", &guard_url)
+                        .env("https_proxy", &guard_url)
+                        .env("all_proxy", &guard_url)
+                        .env("NO_PROXY", no_proxy)
+                        .env("no_proxy", no_proxy)
+                        .status()
+                        .await
+                        .map_err(|e| format!("failed to launch `claude`: {e}"))?;
+                    Ok(ExitCode::from(st.code().unwrap_or(1) as u8))
+                }
+            }
+        }
+
+        Commands::Hook { action } => {
+            let settings_path = hooks::default_claude_settings_path();
+            match action {
+                HookAction::Install { json } => {
+                    let bin = std::env::current_exe()
+                        .ok()
+                        .and_then(|p| p.to_str().map(ToString::to_string))
+                        .unwrap_or_else(|| "tacet".into());
+                    let msg = hooks::install_claude_hooks(&settings_path, &bin)?;
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "installed": true,
+                                "settings_path": settings_path.display().to_string(),
+                                "message": msg,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("✓ {msg}");
+                        println!("  备份已保存到 {}.tacet.bak", settings_path.display());
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                HookAction::Uninstall { json } => {
+                    let msg = hooks::uninstall_claude_hooks(&settings_path)?;
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "ok": true,
+                                "installed": false,
+                                "message": msg,
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!("✓ {msg}");
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+                HookAction::Status { json } => {
+                    let installed = hooks::is_hook_installed(&settings_path);
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "installed": installed,
+                                "settings_path": settings_path.display().to_string(),
+                            }))
+                            .map_err(|e| e.to_string())?
+                        );
+                    } else {
+                        println!(
+                            "Claude Code pre-prompt hook: {} ({})",
+                            if installed { "已安装" } else { "未安装" },
+                            settings_path.display()
+                        );
+                    }
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        }
+
+        Commands::Setup => {
+            print_setup_guide(&paths).await;
+            Ok(ExitCode::SUCCESS)
+        }
+
         Commands::HookCheck => {
             // Designed for Claude Code SessionStart / UserPromptSubmit hooks.
             // Exit 0 = allow; Exit 2 = fail-closed block with reason printed to stderr.
             let status_res = send_request(&paths.socket_file, &IpcRequest::GetStatus).await;
             let snapshot = match status_res {
                 Ok(IpcResponse::Status(s)) => {
-                    // If snapshot is stale beyond verify_freshness_secs, trigger a fresh probe.
                     let cfg = paths.load_or_create_config().unwrap_or_default();
-                    let stale = s.last_check_at.is_none_or(|ts| {
-                        Utc::now().signed_duration_since(ts).num_seconds().max(0) as u64
-                            >= cfg.proxy.verify_freshness_secs
-                    });
+                    let stale = cfg.proxy.verify_freshness_secs == 0
+                        || s.last_check_at.is_none_or(|ts| {
+                            Utc::now().signed_duration_since(ts).num_seconds().max(0) as u64
+                                >= cfg.proxy.verify_freshness_secs
+                        });
                     if stale && s.protection_enabled {
                         match send_request(
                             &paths.socket_file,
@@ -663,7 +878,12 @@ async fn run(cmd: Commands, paths: TacetPaths) -> Result<ExitCode, String> {
                         return Ok(ExitCode::SUCCESS);
                     }
                     let prober = EgressProber::new();
-                    let res = prober.probe_fast(cfg.proxy.upstream_proxy.as_deref()).await;
+                    let res = prober
+                        .probe_fast(
+                            cfg.proxy.upstream_proxy.as_deref(),
+                            Some(&cfg.proxy.listen_addr),
+                        )
+                        .await;
                     let mut eng = PolicyEngine::new(cfg.clone());
                     let out = eng.evaluate_probe(res.map_err(|e| e.to_string()), Utc::now());
                     if out.status.is_passing() {
@@ -873,4 +1093,54 @@ fn print_status(s: &DaemonStatusSnapshot) {
     if s.status == GuardStatus::Blocked && s.awaiting_manual_recovery {
         println!("  恢复提示  : 出口已通过检查，运行 `tacet recover` 解除阻断");
     }
+}
+
+async fn print_setup_guide(paths: &TacetPaths) {
+    let cfg = paths.load_or_create_config().unwrap_or_default();
+    let hook_ok = hooks::is_hook_installed(&hooks::default_claude_settings_path());
+    let has_claude_desktop = std::path::Path::new("/Applications/Claude.app").exists();
+    let has_magpie = std::path::Path::new("/Applications/magpie.app").exists();
+    let sys_proxy = query_system_proxy().await;
+    let upstream_hint = cfg
+        .proxy
+        .upstream_proxy
+        .clone()
+        .or_else(|| sys_proxy.preferred_proxy_url_excluding(Some(&cfg.proxy.listen_addr)))
+        .unwrap_or_else(|| "http://127.0.0.1:7890".into());
+
+    println!("Tacet 事前拦截接入向导（任选其一，无需全配）");
+    println!("────────────────────────────────────────────");
+    println!(
+        "当前检测：Guard Proxy = http://{} | Claude Hook = {} | Claude Desktop = {} | Magpie = {}",
+        cfg.proxy.listen_addr,
+        if hook_ok { "已安装" } else { "未安装" },
+        if has_claude_desktop {
+            "已安装"
+        } else {
+            "未检测到"
+        },
+        if has_magpie {
+            "已安装"
+        } else {
+            "未检测到"
+        },
+    );
+    println!();
+    println!("【方式 1 · 最省心】Claude Code 发消息前自动现验（零改代理）");
+    println!("  tacet hook install");
+    println!("  -> 每次会话启动与按回车前同步核验真出口，不合规直接拦在发送前。");
+    println!();
+    println!("【方式 2 · 单应用 0 字节事前拦截】不改系统代理，仅隔离指定应用");
+    println!("  tacet launch claude-desktop    # 带 Guard Proxy 启动 Claude Desktop");
+    println!("  tacet launch magpie            # 带 Guard Proxy 启动 Magpie");
+    println!("  tacet wrap -- claude           # 带 Guard Proxy 启动 Claude CLI");
+    println!();
+    println!("【方式 3 · 全应用无缝串联】同时覆盖浏览器、Magpie、Claude Desktop");
+    println!("  1) 在 {} 设置：", paths.config_file.display());
+    println!("     upstream_proxy = \"{upstream_hint}\"");
+    println!(
+        "  2) 将 macOS 系统代理（或浏览器 SwitchyOmega）指向 http://{}",
+        cfg.proxy.listen_addr
+    );
+    println!("  -> 非 Claude 域名透明直通上游，仅 Claude 域名执行事前现验与秒断。");
 }

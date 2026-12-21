@@ -204,10 +204,69 @@ struct MenuBarView: View {
 
 private struct OverviewTab: View {
     @Bindable var vm: TacetViewModel
+    @State private var showSetupGuide: Bool = false
+
+    private var needsInterceptHint: Bool {
+        guard !vm.setupHintDismissed else { return false }
+        let anyViaGuard = vm.apps.contains { $0.pathKind == "guard_proxy" }
+        let tunnels = vm.status?.activeTunnels ?? 0
+        return !anyViaGuard && tunnels == 0 && !vm.claudeHookInstalled
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if needsInterceptHint {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(TacetTheme.inkSecondary)
+                            Text("当前为监测模式 · 1 步开启发包前 0 字节拦截")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TacetTheme.inkPrimary)
+                            Spacer()
+                            Button(showSetupGuide ? "收起" : "展开") {
+                                showSetupGuide.toggle()
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(TacetTheme.accent)
+                            .buttonStyle(.plain)
+                        }
+
+                        if showSetupGuide {
+                            Text("任选其一即可在请求发出前拦截，避免异常流量先发出去：")
+                                .font(.system(size: 11))
+                                .foregroundStyle(TacetTheme.inkSecondary)
+
+                            HStack(spacing: 6) {
+                                Button("安装 Claude Code Hook") {
+                                    vm.installClaudeHook()
+                                }
+                                .buttonStyle(WarmOutlineButtonStyle())
+
+                                Button("受保护启动 Desktop") {
+                                    vm.launchProtectedClaudeDesktop()
+                                }
+                                .buttonStyle(WarmOutlineButtonStyle())
+                            }
+
+                            Text("或将系统代理/浏览器指向 127.0.0.1:18443（终端运行 `tacet setup` 查看完整三选一）")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(TacetTheme.inkTertiary)
+                        }
+                    }
+                    .padding(10)
+                    .background(
+                        TacetTheme.surfaceMuted.opacity(0.8),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(TacetTheme.border, lineWidth: 1)
+                    )
+                }
+
                 if let st = vm.status, st.awaitingManualRecovery {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {

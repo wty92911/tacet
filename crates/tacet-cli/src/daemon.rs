@@ -54,12 +54,13 @@ impl DaemonState {
     }
     async fn resolve_upstream(&self, explicit: Option<&str>) -> UpstreamTarget {
         if let Some(url) = explicit.filter(|s| !s.trim().is_empty())
+            && !tacet_probe::system::is_same_local_listener(url, &self.proxy_listen_addr)
             && let Some(target) = UpstreamTarget::parse_url(url)
         {
             return target;
         }
         let sys = query_system_proxy().await;
-        if let Some(url) = sys.preferred_proxy_url()
+        if let Some(url) = sys.preferred_proxy_url_excluding(Some(&self.proxy_listen_addr))
             && let Some(target) = UpstreamTarget::parse_url(&url)
         {
             return target;
@@ -180,9 +181,13 @@ impl DaemonState {
         }
 
         let probe_res = if fast {
-            self.prober.probe_fast(explicit_proxy.as_deref()).await
+            self.prober
+                .probe_fast(explicit_proxy.as_deref(), Some(&self.proxy_listen_addr))
+                .await
         } else {
-            self.prober.probe(explicit_proxy.as_deref()).await
+            self.prober
+                .probe(explicit_proxy.as_deref(), Some(&self.proxy_listen_addr))
+                .await
         };
 
         if let Ok(ref snap) = probe_res {
@@ -258,12 +263,13 @@ pub async fn run_daemon(paths: TacetPaths) -> Result<(), String> {
 
     let initial_upstream = {
         if let Some(ref u) = config.proxy.upstream_proxy
+            && !tacet_probe::system::is_same_local_listener(u, &config.proxy.listen_addr)
             && let Some(t) = UpstreamTarget::parse_url(u)
         {
             t
         } else {
             let sys = query_system_proxy().await;
-            sys.preferred_proxy_url()
+            sys.preferred_proxy_url_excluding(Some(&config.proxy.listen_addr))
                 .and_then(|u| UpstreamTarget::parse_url(&u))
                 .unwrap_or(UpstreamTarget::Direct)
         }
@@ -445,7 +451,13 @@ async fn dispatch_ipc(req: IpcRequest, state: &DaemonState) -> IpcResponse {
             }
         }
         IpcRequest::TriggerRecheck { trigger } => {
-            state.trigger_recheck(&trigger).await;
+            if trigger == "claude_hook" || trigger == "pre_launch" {
+                // Synchronous pre-request verification without cutting healthy concurrent streams;
+                // if egress fails or drifts, `run_probe` immediately transitions to Blocked and revokes all tunnels.
+                state.run_probe(true).await;
+            } else {
+                state.trigger_recheck(&trigger).await;
+            }
             IpcResponse::Status(Box::new(state.status_snapshot().await))
         }
         IpcRequest::SetProtection { enabled } => {

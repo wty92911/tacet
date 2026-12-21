@@ -322,7 +322,7 @@ fn default_max_stale_secs() -> u64 {
 }
 
 fn default_verify_freshness_secs() -> u64 {
-    5
+    0
 }
 
 fn default_poll_interval_secs() -> u64 {

@@ -67,8 +67,13 @@ impl EgressProber {
 
     /// Full probe: authoritative Claude edge trace + GeoIP/ASN enrichment + IPv6 consistency +
     /// general egress comparison (highlights split-routing such as iOA sandbox HK vs Claude US).
-    pub async fn probe(&self, explicit_proxy: Option<&str>) -> Result<EgressSnapshot, ProbeError> {
-        self.probe_inner(explicit_proxy, false).await
+    pub async fn probe(
+        &self,
+        explicit_proxy: Option<&str>,
+        self_listen_addr: Option<&str>,
+    ) -> Result<EgressSnapshot, ProbeError> {
+        self.probe_inner(explicit_proxy, self_listen_addr, false)
+            .await
     }
 
     /// Sub-second application-layer heartbeat / pre-connect verification:
@@ -78,13 +83,16 @@ impl EgressProber {
     pub async fn probe_fast(
         &self,
         explicit_proxy: Option<&str>,
+        self_listen_addr: Option<&str>,
     ) -> Result<EgressSnapshot, ProbeError> {
-        self.probe_inner(explicit_proxy, true).await
+        self.probe_inner(explicit_proxy, self_listen_addr, true)
+            .await
     }
 
     async fn probe_inner(
         &self,
         explicit_proxy: Option<&str>,
+        self_listen_addr: Option<&str>,
         fast: bool,
     ) -> Result<EgressSnapshot, ProbeError> {
         let start = Instant::now();
@@ -94,7 +102,7 @@ impl EgressProber {
         let proxy_url = explicit_proxy
             .filter(|s| !s.trim().is_empty())
             .map(ToString::to_string)
-            .or_else(|| sys_proxy.preferred_proxy_url());
+            .or_else(|| sys_proxy.preferred_proxy_url_excluding(self_listen_addr));
 
         let timeout = if fast {
             Duration::from_secs(4)
