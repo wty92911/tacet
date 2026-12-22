@@ -8,7 +8,8 @@ DIST         := dist
 APP          := $(DIST)/$(APP_NAME)
 INSTALL_APP  := /Applications/$(APP_NAME)
 CLI_BIN_DIR  := $(HOME)/.local/bin
-RUST_BIN     := $(CURDIR)/target/release/tacet
+TARGET_DIR   ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(CURDIR)/target)
+RUST_BIN     := $(TARGET_DIR)/release/tacet
 MACOS_MIN    := 14.0
 SIGN_ID      ?= -
 
