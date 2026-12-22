@@ -10,10 +10,9 @@ permissions:
 
 jobs:
   build-macos-arm64:
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, ARM64, macmini]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
       - name: Run verification gates
         run: |
           cargo fmt --all -- --check

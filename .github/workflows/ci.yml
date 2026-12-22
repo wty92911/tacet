@@ -4,13 +4,21 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   rust-and-macos:
-    runs-on: macos-15
+    # Public-repo safety: only trusted repo pushes/dispatch/same-repo PRs run on Mac mini self-hosted;
+    # external fork PRs automatically fall back to GitHub-hosted macos-15.
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        && fromJSON('["self-hosted", "macOS", "ARM64", "macmini"]')
+        || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain (hosted runners only)
+        if: runner.environment == 'github-hosted'
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - name: Format check
@@ -21,3 +29,22 @@ jobs:
         run: cargo test --workspace
       - name: Build & sign Tacet.app
         run: make build-macos
+
+  linux-core-check:
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        && fromJSON('["self-hosted", "Linux", "ARM64", "macmini"]')
+        || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain (hosted runners only)
+        if: runner.environment == 'github-hosted'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Clippy (platform-independent crates)
+        run: cargo clippy -p tacet-core -p tacet-store -p tacet-proxy --all-targets -- -D warnings
+      - name: Tests (platform-independent crates)
+        run: cargo test -p tacet-core -p tacet-store -p tacet-proxy
