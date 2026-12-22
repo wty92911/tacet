@@ -11,9 +11,11 @@ jobs:
     # Public-repo safety: only trusted repo pushes/dispatch/same-repo PRs run on Mac mini self-hosted;
     # external fork PRs automatically fall back to GitHub-hosted macos-15.
     runs-on: >-
-      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
-        && fromJSON('["self-hosted", "macOS", "ARM64", "macmini"]')
-        || 'macos-15' }}
+      ${{ fromJSON(
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        && '["self-hosted", "macOS", "ARM64", "macmini"]'
+        || '"macos-15"'
+      ) }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain (hosted runners only)
@@ -32,9 +34,11 @@ jobs:
 
   linux-core-check:
     runs-on: >-
-      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
-        && fromJSON('["self-hosted", "Linux", "ARM64", "macmini"]')
-        || 'ubuntu-latest' }}
+      ${{ fromJSON(
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        && '["self-hosted", "Linux", "ARM64", "macmini"]'
+        || '"ubuntu-latest"'
+      ) }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain (hosted runners only)
