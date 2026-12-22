@@ -367,7 +367,10 @@ fn default_app_rules() -> Vec<AppRule> {
         },
         AppRule {
             name: "Claude Desktop".into(),
-            process_patterns: vec!["Claude".into(), "Claude Helper".into()],
+            process_patterns: vec![
+                "Claude.app/Contents/MacOS/Claude".into(),
+                "Claude Helper".into(),
+            ],
             action: AppAction::Freeze,
             enabled: true,
         },

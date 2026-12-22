@@ -58,6 +58,10 @@ pub struct PolicyEngine {
     last_ip_change_at: Option<DateTime<Utc>>,
     last_check_at: Option<DateTime<Utc>>,
     awaiting_manual_recovery: bool,
+    /// Remains true across transient `Checking` rechecks while an active block episode has not yet recovered.
+    in_block_episode: bool,
+    /// Deduplicates repeated identical `Blocked` events in the SQLite timeline during a prolonged outage.
+    last_recorded_block_key: Option<String>,
     dedup: NotificationDedup,
 }
 
@@ -84,6 +88,8 @@ impl PolicyEngine {
             last_ip_change_at: None,
             last_check_at: None,
             awaiting_manual_recovery: false,
+            in_block_episode: false,
+            last_recorded_block_key: None,
             dedup: NotificationDedup::default(),
         }
     }
@@ -219,6 +225,8 @@ impl PolicyEngine {
             self.status = GuardStatus::Disabled;
             self.block_reason = None;
             self.awaiting_manual_recovery = false;
+            self.in_block_episode = false;
+            self.last_recorded_block_key = None;
             EvaluationOutcome {
                 status: self.status,
                 block_reason: None,
@@ -265,6 +273,8 @@ impl PolicyEngine {
         }
         if self.awaiting_manual_recovery {
             self.awaiting_manual_recovery = false;
+            self.in_block_episode = false;
+            self.last_recorded_block_key = None;
             self.status = GuardStatus::Allowed;
             self.block_reason = None;
             let notif = self.maybe_emit(
@@ -314,7 +324,7 @@ impl PolicyEngine {
             };
         }
 
-        let was_blocked = self.status == GuardStatus::Blocked;
+        let was_blocked = self.in_block_episode || self.status == GuardStatus::Blocked;
 
         let snapshot = match probe {
             Ok(s) => s,
@@ -526,6 +536,8 @@ impl PolicyEngine {
             }
 
             self.awaiting_manual_recovery = false;
+            self.in_block_episode = false;
+            self.last_recorded_block_key = None;
             self.status = next_status;
             self.block_reason = None;
             self.last_verified = Some(snapshot);
@@ -587,10 +599,11 @@ impl PolicyEngine {
         self.status = GuardStatus::Blocked;
         self.block_reason = Some(reason.clone());
         self.awaiting_manual_recovery = false;
+        self.in_block_episode = true;
 
         let notification = self.maybe_emit(
             NotificationPayload {
-                dedup_key,
+                dedup_key: dedup_key.clone(),
                 priority: NotificationPriority::Critical,
                 title: "🔴 Claude 网络保护已触发".into(),
                 body: format!("原因：{summary}\n当前状态：已阻断\n受影响的应用：{affected_line}"),
@@ -598,17 +611,26 @@ impl PolicyEngine {
             now,
         );
 
+        // Edge-triggered event recording: only append a Blocked event when entering a new
+        // block episode or when the block reason changes (prevents retry spam in timeline).
+        let events = if self.last_recorded_block_key.as_deref() != Some(dedup_key.as_str()) {
+            self.last_recorded_block_key = Some(dedup_key);
+            vec![PendingEvent {
+                kind: EventKind::Blocked,
+                severity: EventSeverity::Critical,
+                title: "Claude 网络保护已触发".into(),
+                detail: summary,
+            }]
+        } else {
+            Vec::new()
+        };
+
         EvaluationOutcome {
             status: GuardStatus::Blocked,
             block_reason: Some(reason),
             should_revoke_tunnels: true,
             notification,
-            events: vec![PendingEvent {
-                kind: EventKind::Blocked,
-                severity: EventSeverity::Critical,
-                title: "Claude 网络保护已触发".into(),
-                detail: summary,
-            }],
+            events,
         }
     }
 
@@ -833,5 +855,36 @@ mod tests {
         assert_eq!(wake.status, GuardStatus::Checking);
         assert!(wake.should_revoke_tunnels);
         assert!(engine.check_gate(now + Duration::seconds(21)).is_err());
+    }
+
+    #[test]
+    fn edge_dedups_repeated_block_events_and_recovers_after_interleaved_recheck() {
+        let now = Utc::now();
+        let mut engine = PolicyEngine::new(PolicyConfig::default());
+
+        // First probe failure emits 1 Blocked event.
+        let b1 = engine.evaluate_probe(Err("ioa down".into()), now);
+        assert_eq!(b1.status, GuardStatus::Blocked);
+        assert_eq!(b1.events.len(), 1);
+        assert_eq!(b1.events[0].kind, EventKind::Blocked);
+
+        // Consecutive identical probe failures during the same outage must NOT spam events.
+        let b2 = engine.evaluate_probe(Err("ioa down".into()), now + Duration::seconds(8));
+        assert_eq!(b2.status, GuardStatus::Blocked);
+        assert!(b2.events.is_empty());
+
+        // A route_change flips status to Checking mid-outage, then egress recovers.
+        let recheck = engine.begin_recheck("route_change", now + Duration::seconds(12));
+        assert_eq!(recheck.status, GuardStatus::Checking);
+
+        let rec = engine.evaluate_probe(
+            Ok(sample_snapshot("209.95.132.243", "US", "AS1299", "Arelion")),
+            now + Duration::seconds(15),
+        );
+        assert_eq!(rec.status, GuardStatus::Allowed);
+        assert!(
+            rec.events.iter().any(|e| e.kind == EventKind::Recovered),
+            "must still emit Recovered event even when Checking interleaved during block episode"
+        );
     }
 }

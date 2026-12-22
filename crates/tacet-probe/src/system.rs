@@ -273,7 +273,7 @@ pub async fn inspect_apps(
         .output()
         .await;
 
-    let mut pid_to_comm: HashMap<u32, String> = HashMap::new();
+    let mut pid_to_path: HashMap<u32, String> = HashMap::new();
     if let Ok(out) = ps_out
         && out.status.success()
     {
@@ -283,8 +283,7 @@ pub async fn inspect_apps(
             if let (Some(pid_str), Some(comm)) = (parts.next(), parts.next())
                 && let Ok(pid) = pid_str.trim().parse::<u32>()
             {
-                let base = comm.trim().rsplit('/').next().unwrap_or(comm.trim());
-                pid_to_comm.insert(pid, base.to_string());
+                pid_to_path.insert(pid, comm.trim().to_string());
             }
         }
     }
@@ -318,15 +317,8 @@ pub async fn inspect_apps(
         let mut matched_pids = Vec::new();
         let mut endpoints = Vec::new();
 
-        for (pid, comm) in &pid_to_comm {
-            let comm_lower = comm.to_ascii_lowercase();
-            let is_match = rule.process_patterns.iter().any(|pat| {
-                let p = pat.to_ascii_lowercase();
-                comm_lower == p
-                    || comm_lower.starts_with(&format!("{p} "))
-                    || comm_lower.starts_with(&format!("{p}-"))
-            });
-            if is_match {
+        for (pid, full_path) in &pid_to_path {
+            if matches_app_rule(rule, full_path) {
                 matched_pids.push(*pid);
                 if let Some(rems) = pid_remotes.get(pid) {
                     for r in rems {
@@ -355,6 +347,32 @@ pub async fn inspect_apps(
         });
     }
     reports
+}
+
+fn matches_app_rule(rule: &AppRule, full_path: &str) -> bool {
+    let path_lower = full_path.trim().to_ascii_lowercase();
+    let base_lower = path_lower.rsplit('/').next().unwrap_or(&path_lower);
+    let is_app_bundle = path_lower.contains(".app/");
+
+    // Disambiguate macOS GUI `Claude.app` from CLI `claude` even on legacy configs
+    // where `Claude Desktop` used bare pattern `"Claude"`.
+    if rule.name.eq_ignore_ascii_case("Claude Desktop") && !is_app_bundle {
+        return false;
+    }
+    if rule.name.eq_ignore_ascii_case("Claude Code") && is_app_bundle {
+        return false;
+    }
+
+    rule.process_patterns.iter().any(|pat| {
+        let p = pat.trim().to_ascii_lowercase();
+        if p.contains('/') || p.contains(".app") {
+            path_lower.contains(&p)
+        } else {
+            base_lower == p
+                || base_lower.starts_with(&format!("{p} "))
+                || base_lower.starts_with(&format!("{p}-"))
+        }
+    })
 }
 
 fn classify_app_path(
@@ -465,5 +483,42 @@ mod tests {
             classify_app_path(&["127.0.0.1:18443".into()], 18443, Some(7890), false);
         assert_eq!(kind2, AppPathKind::GuardProxy);
         assert!(!leak2);
+    }
+
+    #[test]
+    fn distinguishes_claude_code_cli_from_claude_desktop_bundle() {
+        let cli_rule = AppRule {
+            name: "Claude Code".into(),
+            process_patterns: vec!["claude".into()],
+            action: tacet_core::config::AppAction::Freeze,
+            enabled: true,
+        };
+        let desktop_rule = AppRule {
+            name: "Claude Desktop".into(),
+            process_patterns: vec!["Claude".into(), "Claude Helper".into()],
+            action: tacet_core::config::AppAction::Freeze,
+            enabled: true,
+        };
+
+        assert!(matches_app_rule(&cli_rule, "/Users/me/.local/bin/claude"));
+        assert!(matches_app_rule(&cli_rule, "claude"));
+        assert!(!matches_app_rule(
+            &cli_rule,
+            "/Applications/Claude.app/Contents/MacOS/Claude"
+        ));
+
+        assert!(!matches_app_rule(
+            &desktop_rule,
+            "/Users/me/.local/bin/claude"
+        ));
+        assert!(!matches_app_rule(&desktop_rule, "claude"));
+        assert!(matches_app_rule(
+            &desktop_rule,
+            "/Applications/Claude.app/Contents/MacOS/Claude"
+        ));
+        assert!(matches_app_rule(
+            &desktop_rule,
+            "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper"
+        ));
     }
 }
