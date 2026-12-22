@@ -24,6 +24,14 @@ pub const GEMINI_DOMAINS: &[&str] = &[
     "generativelanguage.googleapis.com",
     "gemini.google.com",
     "aistudio.google.com",
+    "antigravity.google.com",
+    "antigravity.google",
+    "antigravity.dev",
+    "aicode.googleapis.com",
+    "daily-cloudcode-pa.googleapis.com",
+    "cloudcode-pa.googleapis.com",
+    "jetski-webchannel.googleapis.com",
+    "deepmind.google",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -375,6 +383,12 @@ fn default_app_rules() -> Vec<AppRule> {
             enabled: true,
         },
         AppRule {
+            name: "Antigravity".into(),
+            process_patterns: vec!["agy".into(), "antigravity".into()],
+            action: AppAction::Freeze,
+            enabled: true,
+        },
+        AppRule {
             name: "Magpie".into(),
             process_patterns: vec!["magpie".into(), "magpie-bun".into()],
             action: AppAction::Notify,
@@ -393,4 +407,24 @@ fn default_app_rules() -> Vec<AppRule> {
             enabled: true,
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gemini_profile_covers_gemini_and_antigravity_domains() {
+        let mut cfg = PolicyConfig::default();
+        assert!(cfg.is_protected_host("api.anthropic.com"));
+        assert!(!cfg.is_protected_host("antigravity.google.com"));
+
+        cfg.service_profiles.push("gemini".into());
+        assert!(cfg.is_protected_host("gemini.google.com"));
+        assert!(cfg.is_protected_host("antigravity.google.com"));
+        assert!(cfg.is_protected_host("aicode.googleapis.com"));
+        assert!(cfg.is_protected_host("daily-cloudcode-pa.googleapis.com"));
+        assert!(cfg.is_protected_host("jetski-webchannel.googleapis.com"));
+        assert!(!cfg.is_protected_host("github.com"));
+    }
 }

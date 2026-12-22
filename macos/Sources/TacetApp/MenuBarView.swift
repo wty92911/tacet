@@ -707,6 +707,7 @@ private struct PolicyTab: View {
     @State private var blockOnIpChange: Bool = false
     @State private var blockOnIspChange: Bool = false
     @State private var autoRecover: Bool = true
+    @State private var protectGemini: Bool = false
     @State private var ipv6Consistency: String = "strict"
     @State private var verifyFreshnessSecs: Int = 0
     @State private var loaded: Bool = false
@@ -739,6 +740,8 @@ private struct PolicyTab: View {
                         Toggle("运营商变化阻断", isOn: $blockOnIspChange)
                             .font(.system(size: 12))
                         Toggle("恢复后自动放行", isOn: $autoRecover)
+                            .font(.system(size: 12))
+                        Toggle("同时保护 Gemini / Antigravity", isOn: $protectGemini)
                             .font(.system(size: 12))
 
                         Rectangle()
@@ -801,6 +804,7 @@ private struct PolicyTab: View {
         blockOnIpChange = pol.blockOnIpChange
         blockOnIspChange = pol.blockOnIspChange
         autoRecover = pol.autoRecover
+        protectGemini = pol.serviceProfiles.contains("gemini")
         ipv6Consistency = pol.ipv6Consistency
         verifyFreshnessSecs = Int(pol.proxy.verifyFreshnessSecs)
     }
@@ -821,6 +825,10 @@ private struct PolicyTab: View {
         pol.blockOnIpChange = blockOnIpChange
         pol.blockOnIspChange = blockOnIspChange
         pol.autoRecover = autoRecover
+        var profiles = pol.serviceProfiles.filter { $0 != "gemini" }
+        if !profiles.contains("claude") { profiles.insert("claude", at: 0) }
+        if protectGemini { profiles.append("gemini") }
+        pol.serviceProfiles = profiles
         pol.ipv6Consistency = ipv6Consistency
         pol.proxy.verifyFreshnessSecs = UInt64(max(0, verifyFreshnessSecs))
         vm.savePolicy(pol)
